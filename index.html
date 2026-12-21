@@ -8,6 +8,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lighten the Load">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#2f5d8a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <title>Lighten the Load</title>
 <style>
   :root {
@@ -672,6 +676,7 @@ function toast(msg, ms) {
   clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('show'), ms || 1600);
 }
 resetForm(); resetBuy(); showSync();
+if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
 setTimeout(() => $('name').focus(), 300);
 </script>
 </body>

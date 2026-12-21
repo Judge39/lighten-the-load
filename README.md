@@ -20,7 +20,7 @@ The page is hosted on GitHub Pages. The data lives in a Google Sheet you own, an
 5. In this repo: **Settings > Pages > Build and deployment**, Source **Deploy from a branch**, Branch **main**, folder **/ (root)**, then Save. After a minute the site is at `https://<your-username>.github.io/lighten-the-load/`.
 6. Open the site on your phone. Tap the gear, paste the `/exec` URL and the key, then tap **Save & connect**. They're stored only in that browser.
    Shortcut: open `https://<your-username>.github.io/lighten-the-load/#url=<exec URL>&key=<key>` once. The app saves both and wipes them from the address bar. Only send that link to yourself.
-7. Add it to your home screen (Safari: Share > Add to Home Screen; Chrome: menu > Add to Home screen).
+7. Install it: in Chrome on Android tap the menu (⋮) > **Install app** (or **Add to Home screen > Install**). On iPhone use Safari: Share > Add to Home Screen. It then opens full screen like a normal app.
 
 If the key ever leaks, run `resetKey` in Apps Script and enter the new key in the app.
 
