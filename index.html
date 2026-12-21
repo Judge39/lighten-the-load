@@ -92,6 +92,26 @@
   .buy .nm { font-weight: 600; }
   .buy .sub { font-size: 13px; color: var(--muted); }
   .buy .val { font-weight: 600; white-space: nowrap; }
+  .modes { margin-bottom: 10px; }
+  .item.sel { outline: 2px solid var(--accent); }
+  .item .chk { flex: none; width: 24px; height: 24px; border-radius: 6px; border: 2px solid var(--muted); display: none; color: #fff; font-weight: 700; text-align: center; line-height: 20px; font-size: 14px; }
+  .selecting .item .chk { display: block; }
+  .item.sel .chk { background: var(--accent); border-color: var(--accent); }
+  .mini { width: 74px; padding: 8px; font-size: 15px; text-align: center; }
+  .mini.money-in { width: 86px; }
+  .act { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .act.on { background: var(--keep); border-color: var(--keep); color: #fff; }
+  .row2 { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  .row2 label { font-size: 12px; color: var(--muted); }
+  .item.tall { flex-wrap: wrap; cursor: default; }
+  .item.tall .main { cursor: pointer; }
+  .item.tall .row2 { flex-basis: 100%; }
+  #bulkBar { display: none; }
+  #view-list.selecting { padding-bottom: 90px; }
+  #bulkBar .inner { flex-wrap: wrap; align-items: center; }
+  #bulkBar select { flex: 1 1 45%; padding: 10px 8px; font-size: 14px; }
+  #bulkCount { flex-basis: 100%; font-weight: 600; font-size: 14px; }
+  #aiStatus { font-size: 14px; color: var(--muted); }
   .empty { text-align: center; color: var(--muted); padding: 40px 0; }
 </style>
 </head>
@@ -145,6 +165,7 @@
       <button class="chip" id="photoClear" type="button" style="display:none">Remove</button>
       <input id="photo" type="file" accept="image/*" capture="environment" hidden>
     </div>
+    <div id="aiStatus"></div>
 
     <details id="more">
       <summary>More details</summary>
@@ -156,17 +177,24 @@
       <select id="status"></select>
       <label class="lbl" for="notes">Notes</label>
       <textarea id="notes" rows="3" placeholder="Condition, model, where to sell…"></textarea>
+      <div class="row">
+        <div><label class="lbl" for="box">Box #</label><input id="box" autocomplete="off" placeholder="e.g. 4"></div>
+        <div><label class="lbl" for="asking">Asking</label><div class="money"><span>$</span><input id="asking" type="number" inputmode="decimal" min="0"></div></div>
+        <div><label class="lbl" for="sold">Sold for</label><div class="money"><span>$</span><input id="sold" type="number" inputmode="decimal" min="0"></div></div>
+      </div>
     </details>
   </section>
 
   <!-- LIST -->
   <section id="view-list" class="view">
+    <div class="chips modes" id="modes"></div>
     <input id="search" type="search" placeholder="Search items">
-    <div class="filters">
+    <div class="filters" id="filters">
       <select id="fRoom"></select>
       <select id="fDecision"></select>
       <select id="fOwner"></select>
     </div>
+    <div id="listHead" style="margin-top:12px"></div>
     <div id="list"></div>
   </section>
 
@@ -222,6 +250,15 @@
     <button class="btn primary" id="saveBtn">Save &amp; add next</button>
   </div>
 </div>
+<div class="bar" id="bulkBar">
+  <div class="inner">
+    <div id="bulkCount"></div>
+    <select id="bkDecision"></select>
+    <select id="bkStatus"></select>
+    <select id="bkRoom"></select>
+    <select id="bkOwner"></select>
+  </div>
+</div>
 <div id="toast"></div>
 
 <script>
@@ -237,7 +274,8 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = n => '$' + Math.round(Number(n) || 0).toLocaleString('en-AU');
 
-let items = [], rooms = [], buys = [];
+let items = [], rooms = [], buys = [], aiOn = false;
+let listMode = 'All', selecting = false, selected = new Set();
 let bForm = { editingId: null, priority: 'Need now' };
 let queue = loadQueue();
 let form = { room: localStorage.getItem(RKEY) || '', decision: 'Undecided', owner: 'Mine', editingId: null, photoData: null, removePhoto: false, photoUrl: '' };
@@ -278,6 +316,7 @@ function showTab(t) {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'view-' + t));
   $('addBar').style.display = t === 'add' ? '' : 'none';
+  if (t !== 'list') $('bulkBar').style.display = 'none';
   if (t === 'settings') { const c = config(); $('cfgUrl').value = c.url || ''; $('cfgKey').value = c.key || ''; }
   if (t === 'list') renderList();
   if (t === 'totals') renderTotals();
@@ -287,6 +326,7 @@ function showTab(t) {
 
 function load() {
   return api('getData').then(d => {
+    aiOn = !!d.ai; $('photoBtn').textContent = aiOn ? 'Photo + auto-fill' : 'Add photo';
     items = d.items.map(i => (DECISIONS.indexOf(i.decision) < 0 ? Object.assign(i, { decision: 'Undecided' }) : i)); rooms = d.rooms; buys = d.buys || [];
     // Re-apply anything still waiting to sync so it shows up.
     queue.forEach(applyQueued);
@@ -367,14 +407,29 @@ $('photo').onchange = async () => {
     form.photoData = await shrink(f, 1280, 0.75);
     form.removePhoto = false;
     showPreview(form.photoData);
+    if (aiOn) autoFill(await shrink(f, 768, 0.8)); // smaller copy keeps AI cost down
   } catch (err) { toast('Could not read photo'); }
   $('photo').value = '';
 };
+function autoFill(dataUrl) {
+  const token = form.aiToken = (form.aiToken || 0) + 1;
+  $('aiStatus').textContent = 'Reading photo…';
+  api('identify', dataUrl).then(r => {
+    if (token !== form.aiToken) return; // form was saved or reset meanwhile
+    const filled = [];
+    if (!$('name').value.trim() && r.name) { $('name').value = r.name; filled.push('name'); }
+    if (!$('value').value && r.value) { $('value').value = r.value; filled.push('value'); }
+    if (!$('category').value && r.category) { $('category').value = r.category; filled.push('category'); }
+    if (!$('notes').value.trim() && r.notes) { $('notes').value = r.notes; filled.push('notes'); }
+    updateLinks();
+    $('aiStatus').textContent = filled.length ? 'Filled ' + filled.join(', ') + ' from the photo. Check it before saving.' : 'Photo read; your entries were kept.';
+  }).catch(e => { if (token === form.aiToken) $('aiStatus').textContent = 'Auto-fill failed: ' + e.message; });
+}
 $('photoClear').onclick = () => { form.photoData = null; form.removePhoto = !!form.photoUrl; form.photoUrl = ''; showPreview(''); };
 function showPreview(src) {
   $('preview').src = src || ''; $('preview').style.display = src ? 'block' : 'none';
   $('photoClear').style.display = src ? '' : 'none';
-  $('photoBtn').textContent = src ? 'Retake' : 'Add photo';
+  $('photoBtn').textContent = src ? 'Retake' : (aiOn ? 'Photo + auto-fill' : 'Add photo');
 }
 function shrink(file, max, q) {
   return new Promise((res, rej) => {
@@ -421,6 +476,7 @@ function save() {
     qty: Math.max(1, parseInt($('qty').value, 10) || 1),
     owner: form.owner, category: $('category').value, status: $('status').value,
     notes: $('notes').value.trim(),
+    box: $('box').value.trim(), asking: Number($('asking').value) || 0, sold: Number($('sold').value) || 0,
     photoData: form.photoData, removePhoto: form.removePhoto,
     photo: form.photoData ? '' : (form.removePhoto ? '' : (prev ? prev.photo : '')),
     created: prev ? prev.created : new Date().toISOString()
@@ -442,6 +498,8 @@ function resetForm() {
   form.editingId = null; form.decision = 'Undecided'; form.photoData = null; form.removePhoto = false; form.photoUrl = '';
   $('name').value = ''; $('value').value = ''; $('qty').value = 1; $('notes').value = '';
   $('category').value = ''; $('status').value = 'To do';
+  $('box').value = ''; $('asking').value = ''; $('sold').value = '';
+  form.aiToken = (form.aiToken || 0) + 1; $('aiStatus').textContent = '';
   renderDecision(); showPreview(''); updateLinks();
   $('editBanner').style.display = 'none'; $('delBtn').style.display = 'none'; $('cancelBtn').style.display = 'none';
   $('saveBtn').textContent = 'Save & add next';
@@ -454,6 +512,8 @@ function editItem(id) {
   if (rooms.indexOf(it.room) < 0) rooms.push(it.room);
   $('name').value = it.name; $('value').value = it.value || ''; $('qty').value = it.qty || 1;
   $('notes').value = it.notes || ''; $('category').value = it.category || ''; $('status').value = it.status || 'To do';
+  $('box').value = it.box || ''; $('asking').value = it.asking || ''; $('sold').value = it.sold || '';
+  form.aiToken = (form.aiToken || 0) + 1; $('aiStatus').textContent = '';
   renderRooms(); renderOwners(); renderDecision(); updateLinks();
   showPreview(it.photoLocal || thumb(it.photo, 200));
   $('more').open = true;
@@ -470,7 +530,18 @@ function applyLocal(item) {
   const i = items.findIndex(x => x.id === item.id);
   if (i >= 0) items[i] = Object.assign({}, items[i], local); else items.push(local);
 }
-function applyQueued(q) { if (q.kind === 'buy') applyBuyLocal(q.item); else applyLocal(q.item); }
+function applyQueued(q) { if (q.kind === 'buy') applyBuyLocal(q.item); else if (q.kind === 'patch') applyPatchLocal(q.item); else applyLocal(q.item); }
+function applyPatchLocal(p) {
+  p.ids.forEach(id => { const it = items.find(i => i.id === id); if (it) Object.assign(it, p.patch, { pending: true }); });
+}
+function queuePatch(ids, patch) {
+  if (!ids.length) return;
+  const p = { id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ids: ids.slice(), patch };
+  applyPatchLocal(p);
+  queue.push({ kind: 'patch', item: p });
+  saveQueue(); refreshCounts(); processQueue();
+}
+function isQueued(id) { return queue.some(q => q.item.id === id || (q.kind === 'patch' && q.item.ids.indexOf(id) >= 0)); }
 function applyBuyLocal(b) {
   const local = Object.assign({}, b, { pending: true });
   const i = buys.findIndex(x => x.id === b.id);
@@ -494,16 +565,18 @@ function processQueue() {
   syncing = true;
   const entry = queue[0];
   const payload = Object.assign({}, entry.item, { clientId: entry.item.id });
-  const isBuy = entry.kind === 'buy';
-  api(isBuy ? 'saveBuy' : 'saveItem', payload)
-    .then(saved => {
+  const isBuy = entry.kind === 'buy', isPatch = entry.kind === 'patch';
+  const call = isPatch ? api('updateMany', entry.item.ids, entry.item.patch) : api(isBuy ? 'saveBuy' : 'saveItem', payload);
+  call
+    .then(result => {
       syncing = false;
       queue = queue.filter(q => q !== entry);
       saveQueue();
-      const still = queue.some(q => q.item.id === saved.id);
       const list = isBuy ? buys : items;
-      const i = list.findIndex(x => x.id === saved.id);
-      if (i >= 0 && !still) list[i] = saved;
+      (Array.isArray(result) ? result : [result]).forEach(saved => {
+        const i = list.findIndex(x => x.id === saved.id);
+        if (i >= 0 && !isQueued(saved.id)) list[i] = saved;
+      });
       refreshCounts(); if (isBuy) renderBuys();
       processQueue();
     })
@@ -519,34 +592,140 @@ window.addEventListener('online', processQueue);
 ['search', 'fRoom', 'fDecision', 'fOwner'].forEach(id => $(id).addEventListener('input', renderList));
 function refreshCounts() {
   $('count').textContent = items.length ? '(' + items.length + ')' : '';
-  if ($('view-list').classList.contains('on')) renderList();
+  const typing = document.activeElement && document.activeElement.closest && document.activeElement.closest('#list');
+  if ($('view-list').classList.contains('on') && !typing) renderList();
   if ($('view-totals').classList.contains('on')) renderTotals();
 }
-function renderList() {
-  const q = $('search').value.trim().toLowerCase();
-  const fr = $('fRoom').value, fd = $('fDecision').value, fo = $('fOwner').value;
-  const list = items.filter(i =>
-    (!q || (i.name + ' ' + (i.notes || '') + ' ' + (i.category || '')).toLowerCase().includes(q)) &&
-    (!fr || i.room === fr) && (!fd || i.decision === fd) && (!fo || i.owner === fo));
-  if (!list.length) { $('list').innerHTML = `<div class="empty">${items.length ? 'Nothing matches.' : 'No items yet. Add your first one.'}</div>`; return; }
+const MODES = ['All', 'Packing', 'Selling', 'Split'];
+function renderModes() {
+  $('modes').innerHTML = MODES.map(m => `<button class="chip ${m === listMode ? 'on' : ''}" data-m="${m}">${m === 'Packing' ? 'Packing (Keep)' : m === 'Selling' ? 'Selling' : m === 'Split' ? 'Shared split' : 'All'}</button>`).join('') +
+    (listMode === 'All' ? `<button class="chip ${selecting ? 'on' : ''}" data-sel="1">${selecting ? 'Done' : 'Select'}</button>` : '');
+}
+$('modes').onclick = e => {
+  const b = e.target.closest('.chip'); if (!b) return;
+  if (b.dataset.sel) { selecting = !selecting; selected.clear(); }
+  else { listMode = b.dataset.m; selecting = false; selected.clear(); }
+  renderList();
+};
+function filtered(pred) {
+  const q = $('search').value.trim().toLowerCase(), fr = $('fRoom').value;
+  return items.filter(i => pred(i) && (!q || (i.name + ' ' + (i.notes || '') + ' ' + (i.category || '') + ' ' + (i.box || '')).toLowerCase().includes(q)) && (!fr || i.room === fr));
+}
+function groupRows(list, keyFn, order, rowFn, valFn) {
   const groups = {};
-  list.forEach(i => (groups[i.room || 'No room'] = groups[i.room || 'No room'] || []).push(i));
-  const order = rooms.concat(Object.keys(groups).filter(r => rooms.indexOf(r) < 0));
-  $('list').innerHTML = order.filter(r => groups[r]).map(r => {
-    const g = groups[r].sort((a, b) => a.name.localeCompare(b.name));
-    const tot = g.reduce((s, i) => s + (i.total || 0), 0);
-    return `<div class="group"><h3><span>${esc(r)} · ${g.length}</span><span>${money(tot)}</span></h3>` +
-      g.map(i => {
-        const src = i.photoLocal || thumb(i.photo, 120);
-        return `<div class="item ${i.pending ? 'pending' : ''}" data-id="${esc(i.id)}">
-          ${src ? `<img src="${esc(src)}" alt="" onerror="this.remove()">` : ''}
-          <div class="main"><div class="nm">${esc(i.name)}${i.qty > 1 ? ' ×' + i.qty : ''}</div>
-          <div class="sub"><span class="badge ${esc(i.decision)}">${esc(i.decision)}</span> ${esc(i.status || '')}${i.owner && i.owner !== 'Mine' ? ' · ' + esc(i.owner) : ''}</div></div>
-          <div class="val">${i.total ? money(i.total) : ''}</div></div>`;
-      }).join('') + '</div>';
+  list.forEach(i => { const k = keyFn(i); (groups[k] = groups[k] || []).push(i); });
+  const keys = order.filter(k => groups[k]).concat(Object.keys(groups).filter(k => order.indexOf(k) < 0));
+  return keys.map(k => {
+    const g = groups[k].sort((a, b) => a.name.localeCompare(b.name));
+    return `<div class="group"><h3><span>${esc(k)} · ${g.length}</span><span>${money(g.reduce((s, i) => s + (valFn ? valFn(i) : i.total || 0), 0))}</span></h3>${g.map(rowFn).join('')}</div>`;
   }).join('');
 }
-$('list').onclick = e => { const el = e.target.closest('.item'); if (el) editItem(el.dataset.id); };
+function thumbHtml(i) { const src = i.photoLocal || thumb(i.photo, 120); return src ? `<img src="${esc(src)}" alt="" onerror="this.remove()">` : ''; }
+function cards(arr) { return `<div class="cards" style="margin-bottom:6px">${arr.map(c => `<div class="card"><div class="big">${c[0]}</div><div class="cap">${c[1]}</div></div>`).join('')}</div>`; }
+function renderList() {
+  renderModes();
+  $('filters').style.display = listMode === 'All' ? '' : 'none';
+  if (listMode !== 'All') $('filters').style.display = 'none';
+  $('view-list').classList.toggle('selecting', selecting);
+  showBulk();
+  const roomOrder = rooms;
+  let head = '', html = '';
+  if (listMode === 'All') {
+    const fd = $('fDecision').value, fo = $('fOwner').value;
+    const list = filtered(i => (!fd || i.decision === fd) && (!fo || i.owner === fo));
+    html = groupRows(list, i => i.room || 'No room', roomOrder, i => `<div class="item ${i.pending ? 'pending' : ''} ${selected.has(i.id) ? 'sel' : ''}" data-id="${esc(i.id)}">
+        <div class="chk">${selected.has(i.id) ? '✓' : ''}</div>${thumbHtml(i)}
+        <div class="main"><div class="nm">${esc(i.name)}${i.qty > 1 ? ' ×' + i.qty : ''}</div>
+        <div class="sub"><span class="badge ${esc(i.decision)}">${esc(i.decision)}</span> ${esc(i.status || '')}${i.owner && i.owner !== 'Mine' ? ' · ' + esc(i.owner) : ''}${i.box ? ' · Box ' + esc(i.box) : ''}</div></div>
+        <div class="val">${i.total ? money(i.total) : ''}</div></div>`);
+    if (!list.length) html = `<div class="empty">${items.length ? 'Nothing matches.' : 'No items yet. Add your first one.'}</div>`;
+  } else if (listMode === 'Packing') {
+    const keep = filtered(i => i.decision === 'Keep');
+    const packed = keep.filter(i => i.status === 'Packed');
+    const boxes = new Set(keep.map(i => i.box).filter(Boolean));
+    head = cards([[`${packed.length}/${keep.length}`, 'Keep items packed'], [boxes.size, 'boxes used']]);
+    html = groupRows(keep, i => i.room || 'No room', roomOrder, i => `<div class="item tall ${i.pending ? 'pending' : ''}" data-id="${esc(i.id)}">
+        <div class="main"><div class="nm">${esc(i.name)}${i.qty > 1 ? ' ×' + i.qty : ''}</div><div class="sub">${esc(i.owner || '')}</div></div>
+        <label style="font-size:12px;color:var(--muted)">Box</label><input class="mini" data-f="box" value="${esc(i.box || '')}" placeholder="#" inputmode="numeric">
+        <button class="act ${i.status === 'Packed' ? 'on' : ''}" data-pack="1">${i.status === 'Packed' ? 'Packed ✓' : 'Pack'}</button></div>`) ||
+      '<div class="empty">No Keep items yet. Mark items Keep and they show up here as your moving checklist.</div>';
+  } else if (listMode === 'Selling') {
+    const sell = filtered(i => i.decision === 'Sell');
+    const stage = i => i.status === 'Sold' ? 'Sold' : i.status === 'Listed' ? 'Listed' : 'To list';
+    const est = sell.filter(i => stage(i) !== 'Sold').reduce((s, i) => s + (i.total || 0), 0);
+    const asking = sell.filter(i => stage(i) === 'Listed').reduce((s, i) => s + (i.asking || i.total || 0), 0);
+    const sold = sell.filter(i => stage(i) === 'Sold').reduce((s, i) => s + (i.sold || 0), 0);
+    head = cards([[money(est), 'estimated, not yet sold'], [money(sold), 'sold so far'], [money(asking), 'asking on listed items'], [sell.filter(i => stage(i) === 'To list').length, 'still to list']]);
+    html = groupRows(sell, stage, ['To list', 'Listed', 'Sold'], i => `<div class="item tall ${i.pending ? 'pending' : ''}" data-id="${esc(i.id)}">
+        ${thumbHtml(i)}<div class="main"><div class="nm">${esc(i.name)}${i.qty > 1 ? ' ×' + i.qty : ''}</div><div class="sub">Est. ${money(i.total)}${i.owner && i.owner !== 'Mine' ? ' · ' + esc(i.owner) : ''}</div></div>
+        <div class="row2">
+          <label>Asking $</label><input class="mini money-in" data-f="asking" type="number" inputmode="decimal" value="${i.asking || ''}" placeholder="${i.value || ''}">
+          ${stage(i) !== 'To list' ? `<label>Sold $</label><input class="mini money-in" data-f="sold" type="number" inputmode="decimal" value="${i.sold || ''}">` : ''}
+          <button class="act" data-copy="1">Copy listing</button>
+          ${stage(i) === 'To list' ? '<button class="act" data-st="Listed">Mark listed</button>' : stage(i) === 'Listed' ? '<button class="act" data-st="Sold">Mark sold</button>' : '<button class="act" data-st="Listed">Undo sold</button>'}
+        </div></div>`, i => stage(i) === 'Sold' ? (i.sold || 0) : (i.asking || i.total || 0)) ||
+      '<div class="empty">No Sell items yet.</div>';
+  } else {
+    const shared = filtered(i => i.owner === 'Shared');
+    const tot = shared.reduce((s, i) => s + (i.total || 0), 0);
+    const keeping = shared.filter(i => i.decision === 'Keep').reduce((s, i) => s + (i.total || 0), 0);
+    const selling = shared.filter(i => i.decision === 'Sell').reduce((s, i) => s + (i.total || 0), 0);
+    head = cards([[money(tot), 'shared items in total'], [money(tot / 2), 'half each'], [money(keeping), 'shared items you\'re keeping'], [money(selling), 'shared items to sell (split proceeds?)']]);
+    html = groupRows(shared, i => i.decision, DECISIONS, i => `<div class="item ${i.pending ? 'pending' : ''}" data-id="${esc(i.id)}">
+        ${thumbHtml(i)}<div class="main"><div class="nm">${esc(i.name)}${i.qty > 1 ? ' ×' + i.qty : ''}</div><div class="sub">${esc(i.room || '')} · ${esc(i.status || '')}</div></div>
+        <div class="val">${money(i.total)}</div></div>`) ||
+      '<div class="empty">No items marked Shared. Set Owner to Shared under More details on the Add screen.</div>';
+  }
+  $('listHead').innerHTML = head;
+  $('list').innerHTML = html;
+}
+function copyListing(i) {
+  const price = i.asking || i.value || 0;
+  const text = `${i.name}${i.qty > 1 ? ' (x' + i.qty + ')' : ''}\n${price ? '$' + price + (i.qty > 1 ? ' each' : '') : 'Make an offer'}\n${i.notes ? '\n' + i.notes + '\n' : ''}\nPickup only. Message me if interested.`;
+  (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast('Listing copied')).catch(() => prompt('Copy this listing:', text));
+}
+$('list').onclick = e => {
+  const el = e.target.closest('.item'); if (!el) return;
+  const id = el.dataset.id, it = items.find(i => i.id === id); if (!it) return;
+  if (e.target.closest('input')) return;
+  if (e.target.closest('[data-pack]')) return queuePatch([id], { status: it.status === 'Packed' ? 'To do' : 'Packed' });
+  if (e.target.closest('[data-copy]')) return copyListing(it);
+  const st = e.target.closest('[data-st]');
+  if (st) {
+    const patch = { status: st.dataset.st };
+    if (st.dataset.st === 'Sold' && !it.sold) { const p = prompt('Sold for how much?', it.asking || it.value || ''); if (p === null) return; patch.sold = Number(p) || 0; }
+    return queuePatch([id], patch);
+  }
+  if (selecting) { selected.has(id) ? selected.delete(id) : selected.add(id); renderList(); return; }
+  editItem(id);
+};
+$('list').addEventListener('change', e => {
+  const f = e.target.dataset && e.target.dataset.f; if (!f) return;
+  const el = e.target.closest('.item'); if (!el) return;
+  queuePatch([el.dataset.id], { [f]: f === 'box' ? e.target.value.trim() : Number(e.target.value) || 0 });
+});
+
+/* bulk edit */
+fillSelect($('bkDecision'), DECISIONS, 'Set decision…');
+fillSelect($('bkStatus'), STATUSES, 'Set status…');
+fillSelect($('bkOwner'), OWNERS, 'Set owner…');
+function showBulk() {
+  const on = selecting && $('view-list').classList.contains('on');
+  $('bulkBar').style.display = on ? 'block' : 'none';
+  if (!on) return;
+  fillSelect($('bkRoom'), rooms, 'Move to room…');
+  $('bulkCount').textContent = selected.size ? selected.size + ' selected' : 'Tap items to select them';
+}
+[['bkDecision', 'decision'], ['bkStatus', 'status'], ['bkRoom', 'room'], ['bkOwner', 'owner']].forEach(([id, field]) => {
+  $(id).onchange = () => {
+    const v = $(id).value; $(id).value = '';
+    if (!v || !selected.size) return;
+    if (!confirm(`Set ${field} to "${v}" for ${selected.size} item${selected.size > 1 ? 's' : ''}?`)) return;
+    queuePatch(Array.from(selected), { [field]: v });
+    toast('Updated ' + selected.size);
+    selected.clear(); selecting = false; renderList();
+  };
+});
 
 /* ---------- totals ---------- */
 function sumBy(key, keys) {

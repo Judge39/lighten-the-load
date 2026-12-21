@@ -22,7 +22,14 @@ The page is hosted on GitHub Pages. The data lives in a Google Sheet you own, an
    Shortcut: open `https://<your-username>.github.io/lighten-the-load/#url=<exec URL>&key=<key>` once. The app saves both and wipes them from the address bar. Only send that link to yourself.
 7. Install it: in Chrome on Android tap the menu (⋮) > **Install app** (or **Add to Home screen > Install**). On iPhone use Safari: Share > Add to Home Screen. It then opens full screen like a normal app.
 
-If the key ever leaks, run `resetKey` in Apps Script and enter the new key in the app.
+**Optional: photo auto-fill**
+
+1. Get an API key: sign in at `console.anthropic.com`, go to **Settings > API keys > Create key**, and add some credit under **Billing** (it's pay as you go; each photo costs roughly 1 US cent).
+2. In Apps Script: **Project Settings** (gear icon) > **Script properties** > **Add script property**. Name `ANTHROPIC_API_KEY`, value: your key. Save. The key stays in your Google account, never in this public repo or on your phone.
+3. Run `setup` once more and approve the new permission (it now needs to connect to an external service), then **Deploy > Manage deployments > edit > New version > Deploy**.
+4. Reopen the app; the photo button reads **Photo + auto-fill**.
+
+If the app key (from `setup`) ever leaks, run `resetKey` in Apps Script and enter the new key in the app.
 
 After changing `Code.gs`: **Deploy > Manage deployments > edit (pencil) > Version: New version > Deploy**. The URL stays the same. Changes to `index.html` go live when pushed to `main`.
 
@@ -34,6 +41,8 @@ After changing `Code.gs`: **Deploy > Manage deployments > edit (pencil) > Versio
 - **More details:** owner (Mine / Shared / Partner), category, status (To do, Packed, Listed, Sold, Donated, Binned, Gone to partner) and notes.
 - **List tab:** search and filter by room, decision or owner; tap an item to edit or delete it. Filter on Undecided to work through the ones you put off.
 - **To buy tab:** a shopping list for the new place. Add what you need with an estimated cost, the room it's for and a priority (Need now / Soon / Later). Tick it off when bought and enter what you paid; tap an item to add a link or notes, or delete it.
+- **List views:** *All* (with **Select** for bulk changes: tick several items, then set decision, status, room or owner in one go), *Packing* (Keep items by room with a box number and a Pack button, so it doubles as your moving checklist), *Selling* (Sell items by stage: to list, listed, sold, with asking and sold prices, Mark listed / Mark sold, and **Copy listing** for Marketplace), and *Shared split* (items marked Shared, their total, half each, and how much of it you're keeping).
+- **Photo + auto-fill (optional):** with a Claude API key set up (below), taking a photo fills in the name, category, estimated resale value and a condition note. It only fills empty fields, so check and adjust before saving.
 - **Totals tab:** totals by decision, room, owner and status, including how much is earmarked to sell versus sold.
 
 Saves are queued on the phone and synced in the background, so a patchy connection in the shed won't lose entries. A yellow line under the tabs shows anything not yet in the sheet.
