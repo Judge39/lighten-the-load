@@ -16,6 +16,11 @@ const FIELDS = [
   'id', 'name', 'room', 'category', 'qty', 'value', 'total',
   'decision', 'owner', 'status', 'notes', 'photo', 'created', 'updated'
 ];
+// Shopping list for the new place.
+const BUY_SHEET = 'To buy';
+const BUY_HEADERS = ['ID', 'Item', 'For room', 'Priority', 'Est cost', 'Paid', 'Bought', 'Link', 'Notes', 'Created', 'Updated'];
+const BUY_FIELDS = ['id', 'name', 'room', 'priority', 'cost', 'paid', 'bought', 'link', 'notes', 'created', 'updated'];
+
 const DEFAULT_ROOMS = [
   'Living room', 'Kitchen', 'Dining', 'Main bedroom', 'Bedroom 2', 'Office',
   'Bathroom', 'Laundry', 'Garage', 'Shed 1', 'Shed 2', 'Shed 3'
@@ -31,7 +36,7 @@ function doPost(e) {
     const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     const key = PropertiesService.getScriptProperties().getProperty('API_KEY');
     if (!key || body.key !== key) return json_({ ok: false, error: 'Wrong or missing key' });
-    const fns = { getData: getData, saveItem: saveItem, updateField: updateField, deleteItem: deleteItem };
+    const fns = { getData: getData, saveItem: saveItem, updateField: updateField, deleteItem: deleteItem, saveBuy: saveBuy, deleteBuy: deleteBuy };
     const fn = fns[body.fn];
     if (!fn) return json_({ ok: false, error: 'Unknown action' });
     return json_({ ok: true, result: fn.apply(null, body.args || []) });
@@ -47,6 +52,7 @@ function json_(obj) {
 /** Run once from the editor: creates the sheet, photo folder and secret key, and prints the key. */
 function setup() {
   getSheet_();
+  getBuySheet_();
   getPhotoFolder_();
   const props = PropertiesService.getScriptProperties();
   let key = props.getProperty('API_KEY');
@@ -103,7 +109,7 @@ function getData() {
       .map(rowToItem_);
   const rooms = DEFAULT_ROOMS.slice();
   items.forEach(i => { if (i.room && rooms.indexOf(i.room) < 0) rooms.push(i.room); });
-  return { items: items, rooms: rooms };
+  return { items: items, rooms: rooms, buys: getBuys_() };
 }
 
 function findRow_(sh, id) {
@@ -197,6 +203,73 @@ function deleteItem(id) {
     const sh = getSheet_();
     const r = findRow_(sh, id);
     if (r > 0) sh.deleteRow(r); // Sheets shifts the Total formulas below automatically.
+    return true;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ---------- shopping list ---------- */
+
+function getBuySheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(BUY_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(BUY_SHEET);
+    sh.getRange(1, 1, 1, BUY_HEADERS.length).setValues([BUY_HEADERS]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    sh.getRange('E:F').setNumberFormat('$#,##0.00');
+    sh.getRange('J:K').setNumberFormat('yyyy-mm-dd hh:mm');
+  }
+  return sh;
+}
+
+function rowToBuy_(row) {
+  const b = {};
+  BUY_FIELDS.forEach((f, i) => { const v = row[i]; b[f] = v instanceof Date ? v.toISOString() : v; });
+  b.cost = Number(b.cost) || 0;
+  b.paid = Number(b.paid) || 0;
+  b.bought = b.bought === true || b.bought === 'TRUE';
+  return b;
+}
+
+function getBuys_() {
+  const sh = getBuySheet_();
+  const last = sh.getLastRow();
+  return last < 2 ? [] : sh.getRange(2, 1, last - 1, BUY_HEADERS.length).getValues()
+    .filter(r => r[0] !== '').map(rowToBuy_);
+}
+
+function saveBuy(b) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = getBuySheet_();
+    const id = b.id || b.clientId || Utilities.getUuid().slice(0, 8);
+    let r = findRow_(sh, id);
+    const existing = r > 0 ? rowToBuy_(sh.getRange(r, 1, 1, BUY_HEADERS.length).getValues()[0]) : null;
+    if (r < 0) r = sh.getLastRow() + 1;
+    const now = new Date();
+    const row = [
+      id, String(b.name || '').trim(), String(b.room || '').trim(), b.priority || 'Soon',
+      Math.max(0, Number(b.cost) || 0), Math.max(0, Number(b.paid) || 0), !!b.bought,
+      b.link || '', b.notes || '', existing ? new Date(existing.created) : now, now
+    ];
+    sh.getRange(r, 1, 1, BUY_HEADERS.length).setValues([row]);
+    if (!existing) sh.getRange(r, 7).insertCheckboxes();
+    return rowToBuy_(sh.getRange(r, 1, 1, BUY_HEADERS.length).getValues()[0]);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function deleteBuy(id) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = getBuySheet_();
+    const r = findRow_(sh, id);
+    if (r > 0) sh.deleteRow(r);
     return true;
   } finally {
     lock.releaseLock();

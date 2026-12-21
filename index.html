@@ -78,6 +78,14 @@
   #toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 18px; border-radius: 999px; font-weight: 600; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 10; }
   #toast.show { opacity: 1; }
   #sync { display: none; margin: 0 auto; max-width: 720px; padding: 6px 14px; font-size: 13px; color: var(--sell); }
+  .buy { display: flex; align-items: center; gap: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 6px; }
+  .buy.done .nm { text-decoration: line-through; color: var(--muted); }
+  .tick { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--muted); background: none; color: #fff; font-weight: 700; padding: 0; }
+  .buy.done .tick { background: var(--keep); border-color: var(--keep); }
+  .buy .main { flex: 1; min-width: 0; cursor: pointer; }
+  .buy .nm { font-weight: 600; }
+  .buy .sub { font-size: 13px; color: var(--muted); }
+  .buy .val { font-weight: 600; white-space: nowrap; }
   .empty { text-align: center; color: var(--muted); padding: 40px 0; }
 </style>
 </head>
@@ -86,6 +94,7 @@
   <div class="tabs">
     <button data-tab="add" class="on">Add</button>
     <button data-tab="list">List <span id="count"></span></button>
+    <button data-tab="buy">To buy</button>
     <button data-tab="totals">Totals</button>
     <button data-tab="settings" title="Settings" style="flex:0 0 56px">&#9881;</button>
   </div>
@@ -154,6 +163,32 @@
     <div id="list"></div>
   </section>
 
+  <!-- TO BUY -->
+  <section id="view-buy" class="view">
+    <div class="editing-banner" id="bBanner">Editing</div>
+    <input id="bName" autocomplete="off" placeholder="Need to buy… e.g. Bed" enterkeyhint="done" style="font-size:18px">
+    <div class="row" style="margin-top:8px">
+      <div class="money"><span>$</span><input id="bCost" type="number" inputmode="decimal" min="0" placeholder="Est. cost"></div>
+      <select id="bRoom"></select>
+    </div>
+    <div class="chips" id="bPrio" style="margin-top:8px"></div>
+    <div id="bMore" style="display:none">
+      <label class="lbl" for="bPaid">Paid</label>
+      <div class="money"><span>$</span><input id="bPaid" type="number" inputmode="decimal" min="0"></div>
+      <label class="lbl" for="bLink">Link</label>
+      <input id="bLink" type="url" placeholder="https://…">
+      <label class="lbl" for="bNotes">Notes</label>
+      <textarea id="bNotes" rows="2"></textarea>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:10px">
+      <button class="btn danger" id="bDel" style="display:none">Delete</button>
+      <button class="btn" id="bCancel" style="display:none">Cancel</button>
+      <button class="btn primary" id="bSave">Add to list</button>
+    </div>
+    <div class="cards" id="bSummary" style="margin-top:16px"></div>
+    <div id="buyList"></div>
+  </section>
+
   <!-- TOTALS -->
   <section id="view-totals" class="view"><div id="totals"></div></section>
 
@@ -187,13 +222,16 @@ const DECISIONS = ['Keep', 'Sell', 'Donate', 'Bin', 'Undecided'];
 const OWNERS = ['Mine', 'Shared', 'Partner'];
 const CATEGORIES = ['', 'Furniture', 'Electronics', 'Appliances', 'Kitchen', 'Clothing', 'Books & media', 'Tools', 'Sport & outdoor', 'Hobby', 'Decor', 'Linen', 'Documents', 'Sentimental', 'Other'];
 const STATUSES = ['To do', 'Packed', 'Listed', 'Sold', 'Donated', 'Binned', 'Gone to partner'];
+const PRIORITIES = ['Need now', 'Soon', 'Later'];
+const BUY_ROOMS = ['Bedroom', 'Living', 'Kitchen', 'Bathroom', 'Laundry', 'Office', 'Outdoor', 'Other'];
 const QKEY = 'mi_queue_v1', RKEY = 'mi_room_v1', CKEY = 'mi_config_v1';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = n => '$' + Math.round(Number(n) || 0).toLocaleString('en-AU');
 
-let items = [], rooms = [];
+let items = [], rooms = [], buys = [];
+let bForm = { editingId: null, priority: 'Need now' };
 let queue = loadQueue();
 let form = { room: localStorage.getItem(RKEY) || '', decision: '', owner: 'Mine', editingId: null, photoData: null, removePhoto: false, photoUrl: '' };
 let syncing = false;
@@ -236,24 +274,25 @@ function showTab(t) {
   if (t === 'settings') { const c = config(); $('cfgUrl').value = c.url || ''; $('cfgKey').value = c.key || ''; }
   if (t === 'list') renderList();
   if (t === 'totals') renderTotals();
+  if (t === 'buy') renderBuys();
   window.scrollTo(0, 0);
 }
 
 function load() {
   return api('getData').then(d => {
-    items = d.items; rooms = d.rooms;
+    items = d.items; rooms = d.rooms; buys = d.buys || [];
     // Re-apply anything still waiting to sync so it shows up.
-    queue.forEach(q => applyLocal(q.item));
+    queue.forEach(applyQueued);
     if (!form.room || rooms.indexOf(form.room) < 0) form.room = form.room || rooms[0];
     if (rooms.indexOf(form.room) < 0) rooms.push(form.room);
-    renderRooms(); renderOwners(); refreshCounts(); processQueue();
+    renderRooms(); renderOwners(); refreshCounts(); renderBuys(); processQueue();
   });
 }
 load().catch(e => {
   rooms = rooms.length ? rooms : ['Office', 'Shed 1', 'Shed 2', 'Shed 3'];
-  queue.forEach(q => applyLocal(q.item));
+  queue.forEach(applyQueued);
   if (!form.room) form.room = rooms[0];
-  renderRooms(); renderOwners(); refreshCounts();
+  renderRooms(); renderOwners(); refreshCounts(); renderBuys();
   if (!config().key) showTab('settings'); else toast('Could not load: ' + e.message, 5000);
 });
 
@@ -384,7 +423,7 @@ function save() {
   const old = queue.find(q => q.item.id === item.id);
   if (old && !item.photoData && !item.removePhoto) item.photoData = old.item.photoData;
   queue = queue.filter(q => q.item.id !== item.id);
-  queue.push({ item });
+  queue.push({ kind: 'item', item });
   saveQueue();
   toast(editing ? 'Updated' : 'Saved: ' + name);
   resetForm();
@@ -424,11 +463,17 @@ function applyLocal(item) {
   const i = items.findIndex(x => x.id === item.id);
   if (i >= 0) items[i] = Object.assign({}, items[i], local); else items.push(local);
 }
+function applyQueued(q) { if (q.kind === 'buy') applyBuyLocal(q.item); else applyLocal(q.item); }
+function applyBuyLocal(b) {
+  const local = Object.assign({}, b, { pending: true });
+  const i = buys.findIndex(x => x.id === b.id);
+  if (i >= 0) buys[i] = local; else buys.push(local);
+}
 function loadQueue() { try { return JSON.parse(localStorage.getItem(QKEY)) || []; } catch (e) { return []; } }
 function saveQueue() {
   try { localStorage.setItem(QKEY, JSON.stringify(queue)); }
   catch (e) { // storage full (photos): keep photos in memory only
-    try { localStorage.setItem(QKEY, JSON.stringify(queue.map(q => ({ item: Object.assign({}, q.item, { photoData: null }) })))); } catch (e2) {}
+    try { localStorage.setItem(QKEY, JSON.stringify(queue.map(q => ({ kind: q.kind, item: Object.assign({}, q.item, { photoData: null }) })))); } catch (e2) {}
   }
   showSync();
 }
@@ -442,15 +487,17 @@ function processQueue() {
   syncing = true;
   const entry = queue[0];
   const payload = Object.assign({}, entry.item, { clientId: entry.item.id });
-  api('saveItem', payload)
+  const isBuy = entry.kind === 'buy';
+  api(isBuy ? 'saveBuy' : 'saveItem', payload)
     .then(saved => {
       syncing = false;
       queue = queue.filter(q => q !== entry);
       saveQueue();
       const still = queue.some(q => q.item.id === saved.id);
-      const i = items.findIndex(x => x.id === saved.id);
-      if (i >= 0 && !still) items[i] = saved;
-      refreshCounts();
+      const list = isBuy ? buys : items;
+      const i = list.findIndex(x => x.id === saved.id);
+      if (i >= 0 && !still) list[i] = saved;
+      refreshCounts(); if (isBuy) renderBuys();
       processQueue();
     })
     .catch(e => {
@@ -519,6 +566,7 @@ function renderTotals() {
       <div class="card"><div class="big">${money(all)}</div><div class="cap">total estimated worth</div></div>
       <div class="card"><div class="big">${money(sv)}</div><div class="cap">to sell · ${money(soldv)} sold so far</div></div>
       <div class="card"><div class="big">${undecided}</div><div class="cap">still undecided</div></div>
+      ${buys.length ? `<div class="card"><div class="big">${money(buys.filter(b => !b.bought).reduce((s, b) => s + (b.cost || 0), 0))}</div><div class="cap">still to buy for the new place</div></div>` : ''}
     </div>` +
     table('By decision', sumBy('decision'), DECISIONS) +
     table('By room', sumBy('room'), rooms) +
@@ -526,13 +574,102 @@ function renderTotals() {
     table('By status', sumBy('status'), STATUSES);
 }
 
+/* ---------- to buy ---------- */
+fillSelect($('bRoom'), BUY_ROOMS);
+function renderPrio() {
+  $('bPrio').innerHTML = PRIORITIES.map(p => `<button class="chip ${p === bForm.priority ? 'on' : ''}" data-p="${p}">${p}</button>`).join('');
+}
+$('bPrio').onclick = e => { const b = e.target.closest('.chip'); if (b) { bForm.priority = b.dataset.p; renderPrio(); } };
+$('bName').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); saveBuy(); } };
+$('bSave').onclick = () => saveBuy();
+$('bCancel').onclick = resetBuy;
+$('bDel').onclick = () => {
+  const b = buys.find(x => x.id === bForm.editingId);
+  if (!b || !confirm('Delete "' + b.name + '"?')) return;
+  buys = buys.filter(x => x.id !== b.id);
+  queue = queue.filter(q => q.item.id !== b.id); saveQueue();
+  api('deleteBuy', b.id).catch(e => toast('Delete failed: ' + e.message, 4000));
+  resetBuy(); renderBuys(); toast('Deleted');
+};
+function queueBuy(b) {
+  applyBuyLocal(b);
+  queue = queue.filter(q => q.item.id !== b.id);
+  queue.push({ kind: 'buy', item: b });
+  saveQueue(); renderBuys(); processQueue();
+}
+function saveBuy() {
+  const name = $('bName').value.trim();
+  if (!name) { $('bName').focus(); toast('What do you need?'); return; }
+  const prev = bForm.editingId ? buys.find(x => x.id === bForm.editingId) : null;
+  const b = Object.assign({ bought: false, paid: 0, link: '', notes: '' }, prev || {}, {
+    id: prev ? prev.id : 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    name, room: $('bRoom').value, priority: bForm.priority, cost: Number($('bCost').value) || 0
+  });
+  if (prev) { b.paid = Number($('bPaid').value) || 0; b.link = $('bLink').value.trim(); b.notes = $('bNotes').value.trim(); }
+  delete b.pending;
+  queueBuy(b);
+  toast(prev ? 'Updated' : 'Added: ' + name);
+  resetBuy(); if (!prev) $('bName').focus();
+}
+function resetBuy() {
+  bForm.editingId = null;
+  $('bName').value = ''; $('bCost').value = ''; $('bPaid').value = ''; $('bLink').value = ''; $('bNotes').value = '';
+  $('bMore').style.display = 'none'; $('bBanner').style.display = 'none';
+  $('bDel').style.display = 'none'; $('bCancel').style.display = 'none'; $('bSave').textContent = 'Add to list';
+  renderPrio();
+}
+function editBuy(id) {
+  const b = buys.find(x => x.id === id); if (!b) return;
+  bForm.editingId = id; bForm.priority = b.priority || 'Soon';
+  $('bName').value = b.name; $('bCost').value = b.cost || ''; $('bRoom').value = b.room || BUY_ROOMS[0];
+  $('bPaid').value = b.paid || ''; $('bLink').value = b.link || ''; $('bNotes').value = b.notes || '';
+  $('bMore').style.display = 'block'; $('bBanner').style.display = 'block'; $('bBanner').textContent = 'Editing: ' + b.name;
+  $('bDel').style.display = ''; $('bCancel').style.display = ''; $('bSave').textContent = 'Save changes';
+  renderPrio(); window.scrollTo(0, 0);
+}
+function toggleBought(id) {
+  const b = buys.find(x => x.id === id); if (!b) return;
+  const nb = Object.assign({}, b, { bought: !b.bought });
+  delete nb.pending;
+  if (nb.bought) {
+    const p = prompt('What did you pay for ' + b.name + '?', b.paid || b.cost || '');
+    if (p === null) return;
+    nb.paid = Number(p) || 0;
+  }
+  queueBuy(nb);
+}
+function renderBuys() {
+  if (!$('bPrio').innerHTML) renderPrio();
+  const open = buys.filter(b => !b.bought), done = buys.filter(b => b.bought);
+  const est = open.reduce((s, b) => s + (b.cost || 0), 0), spent = done.reduce((s, b) => s + (b.paid || 0), 0);
+  $('bSummary').innerHTML = buys.length ? `
+    <div class="card"><div class="big">${money(est)}</div><div class="cap">still to buy · ${open.length} items</div></div>
+    <div class="card"><div class="big">${money(spent)}</div><div class="cap">spent · ${done.length} bought</div></div>` : '';
+  const row = b => `<div class="buy ${b.bought ? 'done' : ''} ${b.pending ? 'pending' : ''}">
+      <button class="tick" data-t="${esc(b.id)}" aria-label="Bought">${b.bought ? '✓' : ''}</button>
+      <div class="main" data-e="${esc(b.id)}"><div class="nm">${esc(b.name)}</div>
+      <div class="sub">${esc(b.room || '')}${b.link ? ' · <a href="' + esc(b.link) + '">link</a>' : ''}${b.notes ? ' · ' + esc(b.notes) : ''}</div></div>
+      <div class="val">${b.bought ? money(b.paid) : (b.cost ? money(b.cost) : '')}</div></div>`;
+  let html = PRIORITIES.map(p => {
+    const g = open.filter(b => (b.priority || 'Soon') === p);
+    return g.length ? `<div class="group"><h3><span>${p} · ${g.length}</span><span>${money(g.reduce((s, b) => s + (b.cost || 0), 0))}</span></h3>${g.map(row).join('')}</div>` : '';
+  }).join('');
+  if (done.length) html += `<div class="group"><h3><span>Bought · ${done.length}</span><span>${money(spent)}</span></h3>${done.map(row).join('')}</div>`;
+  $('buyList').innerHTML = html || '<div class="empty">Nothing on the list yet. Add the first thing you need for the new place.</div>';
+}
+$('buyList').onclick = e => {
+  if (e.target.closest('a')) return;
+  const t = e.target.closest('[data-t]'); if (t) return toggleBought(t.dataset.t);
+  const m = e.target.closest('[data-e]'); if (m) editBuy(m.dataset.e);
+};
+
 /* ---------- toast ---------- */
 let tt;
 function toast(msg, ms) {
   $('toast').textContent = msg; $('toast').classList.add('show');
   clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('show'), ms || 1600);
 }
-resetForm(); showSync();
+resetForm(); resetBuy(); showSync();
 setTimeout(() => $('name').focus(), 300);
 </script>
 </body>

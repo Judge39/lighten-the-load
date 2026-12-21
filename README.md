@@ -33,6 +33,7 @@ After changing `Code.gs`: **Deploy > Manage deployments > edit (pencil) > Versio
 - **Photo** uses the phone camera; images are shrunk before upload and saved to your Drive (not public). Thumbnails show when your browser is signed in to that Google account.
 - **More details:** owner (Mine / Shared / Partner), category, status (To do, Packed, Listed, Sold, Donated, Binned, Gone to partner) and notes.
 - **List tab:** search and filter by room, decision or owner; tap an item to edit or delete it.
+- **To buy tab:** a shopping list for the new place. Add what you need with an estimated cost, the room it's for and a priority (Need now / Soon / Later). Tick it off when bought and enter what you paid; tap an item to add a link or notes, or delete it.
 - **Totals tab:** totals by decision, room, owner and status, including how much is earmarked to sell versus sold.
 
 Saves are queued on the phone and synced in the background, so a patchy connection in the shed won't lose entries. A yellow line under the tabs shows anything not yet in the sheet.
@@ -41,6 +42,8 @@ Saves are queued on the phone and synced in the background, so a patchy connecti
 
 `ID, Item, Room, Category, Qty, Value each, Total value, Decision, Owner, Status, Notes, Photo, Created, Updated`
 
-You can edit the sheet directly; the app reads it on load. Keep the header row and column order as is.
+You can edit the sheet directly; the app reads it on load. The shopping list is on the `To buy` tab: `ID, Item, For room, Priority, Est cost, Paid, Bought, Link, Notes, Created, Updated`. Keep the header rows and column order as is.
+
+Already set up before the To buy tab existed? Paste the new `Code.gs`, run `setup` once more (it keeps your key), then redeploy a new version.
 
 To change the default rooms or categories, edit `DEFAULT_ROOMS` in `Code.gs` and `CATEGORIES` / `STATUSES` at the top of the script in `index.html`.
