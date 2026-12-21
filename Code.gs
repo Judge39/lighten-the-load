@@ -1,12 +1,12 @@
 /**
- * Moving Inventory: Google Apps Script backend (JSON API for the GitHub Pages app).
+ * Lighten the Load: Google Apps Script backend (JSON API for the GitHub Pages app).
  * Bind this script to a Google Sheet (Extensions > Apps Script), run setup() once,
  * then Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone).
  * Every request must carry the secret key that setup() prints, so the URL alone is useless.
  */
 
 const SHEET_NAME = 'Items';
-const PHOTO_FOLDER = 'Moving Inventory Photos';
+const PHOTO_FOLDER = 'Lighten the Load Photos';
 const HEADERS = [
   'ID', 'Item', 'Room', 'Category', 'Qty', 'Value each', 'Total value',
   'Decision', 'Owner', 'Status', 'Notes', 'Photo', 'Created', 'Updated'
@@ -22,7 +22,7 @@ const DEFAULT_ROOMS = [
 ];
 
 function doGet() {
-  return json_({ ok: true, app: 'moving-inventory' });
+  return json_({ ok: true, app: 'lighten-the-load' });
 }
 
 /** All app calls come here as {key, fn, args} sent as text/plain (avoids a CORS preflight). */

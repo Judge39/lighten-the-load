@@ -1,4 +1,4 @@
-# Moving Inventory
+# Lighten the Load
 
 A phone-friendly app for recording everything you own, room by room: what it is, what it's worth, and whether to keep, sell, donate or bin it. Data goes into a Google Sheet you own; photos go into a Drive folder.
 
@@ -8,7 +8,7 @@ The page is hosted on GitHub Pages. The data lives in a Google Sheet you own, an
 
 **Backend (Google)**
 
-1. Create a blank Google Sheet (`sheets.new`) and name it, e.g. "Moving inventory".
+1. Create a blank Google Sheet (`sheets.new`) and name it, e.g. "Lighten the Load".
 2. In the Sheet: **Extensions > Apps Script**. Replace the contents of `Code.gs` with this repo's `Code.gs` and save.
 3. In the function dropdown pick `setup` and click **Run**. Approve the permissions (Sheets + Drive). Open **Execution log** and copy the line `Your app key: ...`. That key is your password: don't commit it or post it.
 4. **Deploy > New deployment**, type **Web app**, Execute as **Me**, Who has access **Anyone**. Deploy and copy the URL ending in `/exec`.
@@ -17,9 +17,9 @@ The page is hosted on GitHub Pages. The data lives in a Google Sheet you own, an
 
 **Front end (GitHub Pages)**
 
-5. In this repo: **Settings > Pages > Build and deployment**, Source **Deploy from a branch**, Branch **main**, folder **/ (root)**, then Save. After a minute the site is at `https://<your-username>.github.io/moving-inventory/`.
+5. In this repo: **Settings > Pages > Build and deployment**, Source **Deploy from a branch**, Branch **main**, folder **/ (root)**, then Save. After a minute the site is at `https://<your-username>.github.io/lighten-the-load/`.
 6. Open the site on your phone. Tap the gear, paste the `/exec` URL and the key, then tap **Save & connect**. They're stored only in that browser.
-   Shortcut: open `https://<your-username>.github.io/moving-inventory/#url=<exec URL>&key=<key>` once. The app saves both and wipes them from the address bar. Only send that link to yourself.
+   Shortcut: open `https://<your-username>.github.io/lighten-the-load/#url=<exec URL>&key=<key>` once. The app saves both and wipes them from the address bar. Only send that link to yourself.
 7. Add it to your home screen (Safari: Share > Add to Home Screen; Chrome: menu > Add to Home screen).
 
 If the key ever leaks, run `resetKey` in Apps Script and enter the new key in the app.
