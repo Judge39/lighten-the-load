@@ -2,25 +2,35 @@
 
 A phone-friendly app for recording everything you own, room by room: what it is, what it's worth, and whether to keep, sell, donate or bin it. Data goes into a Google Sheet you own; photos go into a Drive folder.
 
-It runs as a Google Apps Script web app bound to the Sheet, so there's no server to host and only your Google account can open it.
+The page is hosted on GitHub Pages. The data lives in a Google Sheet you own, and photos go into a Drive folder. A small Google Apps Script attached to the Sheet acts as the backend. Every request must carry a secret key that only you have, so the page and script URL are safe to share.
 
-## Set up (about 5 minutes)
+## Set up (about 10 minutes)
 
-1. Create a blank Google Sheet (go to `sheets.new`) and name it, e.g. "Moving inventory".
-2. In the Sheet: **Extensions > Apps Script**.
-3. Replace the contents of `Code.gs` with this repo's `Code.gs`.
-4. Click **+ > HTML**, name it `Index` (exactly), and paste in this repo's `Index.html`.
-5. Save. In the function dropdown pick `setup` and click **Run**. Approve the permissions (Sheets + Drive). This creates the `Items` tab and the "Moving Inventory Photos" Drive folder.
-6. **Deploy > New deployment**, type **Web app**, Execute as **Me**, Who has access **Only myself**. Deploy and copy the web app URL.
-7. Open that URL on your phone and add it to your home screen (Safari: Share > Add to Home Screen; Chrome: menu > Add to Home screen).
+**Backend (Google)**
 
-After changing code later: **Deploy > Manage deployments > edit (pencil) > Version: New version > Deploy**. The URL stays the same.
+1. Create a blank Google Sheet (`sheets.new`) and name it, e.g. "Moving inventory".
+2. In the Sheet: **Extensions > Apps Script**. Replace the contents of `Code.gs` with this repo's `Code.gs` and save.
+3. In the function dropdown pick `setup` and click **Run**. Approve the permissions (Sheets + Drive). Open **Execution log** and copy the line `Your app key: ...`. That key is your password: don't commit it or post it.
+4. **Deploy > New deployment**, type **Web app**, Execute as **Me**, Who has access **Anyone**. Deploy and copy the URL ending in `/exec`.
+
+"Anyone" is required so the GitHub page can reach the script. The script refuses any request without the key.
+
+**Front end (GitHub Pages)**
+
+5. In this repo: **Settings > Pages > Build and deployment**, Source **Deploy from a branch**, Branch **main**, folder **/ (root)**, then Save. After a minute the site is at `https://<your-username>.github.io/moving-inventory/`.
+6. Open the site on your phone. Tap the gear, paste the `/exec` URL and the key, then tap **Save & connect**. They're stored only in that browser.
+   Shortcut: open `https://<your-username>.github.io/moving-inventory/#url=<exec URL>&key=<key>` once. The app saves both and wipes them from the address bar. Only send that link to yourself.
+7. Add it to your home screen (Safari: Share > Add to Home Screen; Chrome: menu > Add to Home screen).
+
+If the key ever leaks, run `resetKey` in Apps Script and enter the new key in the app.
+
+After changing `Code.gs`: **Deploy > Manage deployments > edit (pencil) > Version: New version > Deploy**. The URL stays the same. Changes to `index.html` go live when pushed to `main`.
 
 ## Using it
 
 - **Add tab:** tap a room once (it stays selected), type the item name, tap Keep/Sell/Donate/Bin, enter a value, hit **Save & add next** (or Enter). The form clears and keeps the room, so you can rattle through a room fast.
 - **Price check** links open eBay sold listings and Facebook Marketplace for the item name, to help estimate value.
-- **Photo** uses the phone camera; images are shrunk before upload and saved to Drive.
+- **Photo** uses the phone camera; images are shrunk before upload and saved to your Drive (not public). Thumbnails show when your browser is signed in to that Google account.
 - **More details:** owner (Mine / Shared / Partner), category, status (To do, Packed, Listed, Sold, Donated, Binned, Gone to partner) and notes.
 - **List tab:** search and filter by room, decision or owner; tap an item to edit or delete it.
 - **Totals tab:** totals by decision, room, owner and status, including how much is earmarked to sell versus sold.
@@ -33,4 +43,4 @@ Saves are queued on the phone and synced in the background, so a patchy connecti
 
 You can edit the sheet directly; the app reads it on load. Keep the header row and column order as is.
 
-To change the default rooms or categories, edit `DEFAULT_ROOMS` in `Code.gs` and `CATEGORIES` / `STATUSES` at the top of the script in `Index.html`.
+To change the default rooms or categories, edit `DEFAULT_ROOMS` in `Code.gs` and `CATEGORIES` / `STATUSES` at the top of the script in `index.html`.

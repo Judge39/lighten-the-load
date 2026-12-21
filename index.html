@@ -3,6 +3,12 @@
 <head>
 <base target="_blank">
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Inventory">
+<meta name="robots" content="noindex">
+<title>Moving Inventory</title>
 <style>
   :root {
     --bg: #f6f5f2; --card: #fff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e3e1dc;
@@ -81,6 +87,7 @@
     <button data-tab="add" class="on">Add</button>
     <button data-tab="list">List <span id="count"></span></button>
     <button data-tab="totals">Totals</button>
+    <button data-tab="settings" title="Settings" style="flex:0 0 56px">&#9881;</button>
   </div>
   <div id="sync"></div>
 </header>
@@ -149,6 +156,21 @@
 
   <!-- TOTALS -->
   <section id="view-totals" class="view"><div id="totals"></div></section>
+
+  <!-- SETTINGS -->
+  <section id="view-settings" class="view">
+    <h2>Connect to your Google Sheet</h2>
+    <p class="cap" style="color:var(--muted);font-size:14px">Paste the Apps Script web app URL and the key that <code>setup</code> printed. They're stored only on this device.</p>
+    <label class="lbl" for="cfgUrl">Web app URL</label>
+    <input id="cfgUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+    <label class="lbl" for="cfgKey">Key</label>
+    <input id="cfgKey" type="password" autocomplete="off">
+    <div style="display:flex;gap:8px;margin-top:16px">
+      <button class="btn primary" id="cfgSave">Save &amp; connect</button>
+      <button class="btn" id="cfgForget">Forget</button>
+    </div>
+    <p id="cfgMsg" style="font-size:14px"></p>
+  </section>
 </main>
 
 <div class="bar" id="addBar">
@@ -165,7 +187,7 @@ const DECISIONS = ['Keep', 'Sell', 'Donate', 'Bin', 'Undecided'];
 const OWNERS = ['Mine', 'Shared', 'Partner'];
 const CATEGORIES = ['', 'Furniture', 'Electronics', 'Appliances', 'Kitchen', 'Clothing', 'Books & media', 'Tools', 'Sport & outdoor', 'Hobby', 'Decor', 'Linen', 'Documents', 'Sentimental', 'Other'];
 const STATUSES = ['To do', 'Packed', 'Listed', 'Sold', 'Donated', 'Binned', 'Gone to partner'];
-const QKEY = 'mi_queue_v1', RKEY = 'mi_room_v1';
+const QKEY = 'mi_queue_v1', RKEY = 'mi_room_v1', CKEY = 'mi_config_v1';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -175,6 +197,26 @@ let items = [], rooms = [];
 let queue = loadQueue();
 let form = { room: localStorage.getItem(RKEY) || '', decision: '', owner: 'Mine', editingId: null, photoData: null, removePhoto: false, photoUrl: '' };
 let syncing = false;
+
+/* ---------- backend ---------- */
+// Setup link support: index.html#url=<exec url>&key=<key> saves both, then clears them from the address bar.
+(function () {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get('url') && h.get('key')) {
+    localStorage.setItem(CKEY, JSON.stringify({ url: h.get('url'), key: h.get('key') }));
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+})();
+function config() { try { return JSON.parse(localStorage.getItem(CKEY)) || {}; } catch (e) { return {}; } }
+async function api(fn, ...args) {
+  const c = config();
+  if (!c.url || !c.key) throw new Error('Not connected yet: open Settings');
+  const r = await fetch(c.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: c.key, fn, args }) });
+  if (!r.ok) throw new Error('Server error ' + r.status);
+  const d = await r.json();
+  if (!d.ok) throw new Error(d.error || 'Request failed');
+  return d.result;
+}
 
 /* ---------- init ---------- */
 function fillSelect(el, opts, allLabel) {
@@ -191,22 +233,42 @@ function showTab(t) {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'view-' + t));
   $('addBar').style.display = t === 'add' ? '' : 'none';
+  if (t === 'settings') { const c = config(); $('cfgUrl').value = c.url || ''; $('cfgKey').value = c.key || ''; }
   if (t === 'list') renderList();
   if (t === 'totals') renderTotals();
   window.scrollTo(0, 0);
 }
 
-google.script.run
-  .withSuccessHandler(d => {
+function load() {
+  return api('getData').then(d => {
     items = d.items; rooms = d.rooms;
     // Re-apply anything still waiting to sync so it shows up.
     queue.forEach(q => applyLocal(q.item));
     if (!form.room || rooms.indexOf(form.room) < 0) form.room = form.room || rooms[0];
     if (rooms.indexOf(form.room) < 0) rooms.push(form.room);
     renderRooms(); renderOwners(); refreshCounts(); processQueue();
-  })
-  .withFailureHandler(e => toast('Could not load: ' + e.message, 5000))
-  .getData();
+  });
+}
+load().catch(e => {
+  rooms = rooms.length ? rooms : ['Office', 'Shed 1', 'Shed 2', 'Shed 3'];
+  queue.forEach(q => applyLocal(q.item));
+  if (!form.room) form.room = rooms[0];
+  renderRooms(); renderOwners(); refreshCounts();
+  if (!config().key) showTab('settings'); else toast('Could not load: ' + e.message, 5000);
+});
+
+$('cfgSave').onclick = () => {
+  const url = $('cfgUrl').value.trim(), key = $('cfgKey').value.trim();
+  if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) { $('cfgMsg').textContent = 'That URL should start with https://script.google.com/ and end in /exec.'; return; }
+  localStorage.setItem(CKEY, JSON.stringify({ url, key }));
+  $('cfgMsg').textContent = 'Connecting…';
+  load().then(() => { $('cfgMsg').textContent = 'Connected. ' + items.length + ' items loaded.'; setTimeout(() => showTab('add'), 700); })
+    .catch(e => { $('cfgMsg').textContent = 'Failed: ' + e.message; });
+};
+$('cfgForget').onclick = () => {
+  if (!confirm('Remove the URL and key from this device?')) return;
+  localStorage.removeItem(CKEY); $('cfgUrl').value = ''; $('cfgKey').value = ''; $('cfgMsg').textContent = 'Forgotten.';
+};
 
 /* ---------- add form ---------- */
 function renderRooms() {
@@ -296,7 +358,7 @@ $('delBtn').onclick = () => {
   items = items.filter(i => i.id !== id);
   queue = queue.filter(q => q.item.id !== id);
   saveQueue();
-  google.script.run.withFailureHandler(e => toast('Delete failed: ' + e.message, 4000)).deleteItem(id);
+  api('deleteItem', id).catch(e => toast('Delete failed: ' + e.message, 4000));
   resetForm(); refreshCounts(); showTab('list'); toast('Deleted');
 };
 
@@ -380,8 +442,8 @@ function processQueue() {
   syncing = true;
   const entry = queue[0];
   const payload = Object.assign({}, entry.item, { clientId: entry.item.id });
-  google.script.run
-    .withSuccessHandler(saved => {
+  api('saveItem', payload)
+    .then(saved => {
       syncing = false;
       queue = queue.filter(q => q !== entry);
       saveQueue();
@@ -391,12 +453,11 @@ function processQueue() {
       refreshCounts();
       processQueue();
     })
-    .withFailureHandler(e => {
+    .catch(e => {
       syncing = false;
       showSync(e.message);
       setTimeout(processQueue, 15000);
-    })
-    .saveItem(payload);
+    });
 }
 window.addEventListener('online', processQueue);
 

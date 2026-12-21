@@ -1,7 +1,8 @@
 /**
- * Moving Inventory: Google Apps Script backend.
- * Bind this script to a Google Sheet (Extensions > Apps Script), then
- * Deploy > New deployment > Web app (Execute as: Me, Who has access: Only myself).
+ * Moving Inventory: Google Apps Script backend (JSON API for the GitHub Pages app).
+ * Bind this script to a Google Sheet (Extensions > Apps Script), run setup() once,
+ * then Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone).
+ * Every request must carry the secret key that setup() prints, so the URL alone is useless.
  */
 
 const SHEET_NAME = 'Items';
@@ -21,15 +22,45 @@ const DEFAULT_ROOMS = [
 ];
 
 function doGet() {
-  return HtmlService.createHtmlOutputFromFile('Index')
-    .setTitle('Moving Inventory')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
+  return json_({ ok: true, app: 'moving-inventory' });
 }
 
-/** Run once from the editor to create the sheet and authorise the script. */
+/** All app calls come here as {key, fn, args} sent as text/plain (avoids a CORS preflight). */
+function doPost(e) {
+  try {
+    const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    const key = PropertiesService.getScriptProperties().getProperty('API_KEY');
+    if (!key || body.key !== key) return json_({ ok: false, error: 'Wrong or missing key' });
+    const fns = { getData: getData, saveItem: saveItem, updateField: updateField, deleteItem: deleteItem };
+    const fn = fns[body.fn];
+    if (!fn) return json_({ ok: false, error: 'Unknown action' });
+    return json_({ ok: true, result: fn.apply(null, body.args || []) });
+  } catch (err) {
+    return json_({ ok: false, error: String(err && err.message || err) });
+  }
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/** Run once from the editor: creates the sheet, photo folder and secret key, and prints the key. */
 function setup() {
   getSheet_();
   getPhotoFolder_();
+  const props = PropertiesService.getScriptProperties();
+  let key = props.getProperty('API_KEY');
+  if (!key) {
+    key = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '').slice(0, 8);
+    props.setProperty('API_KEY', key);
+  }
+  Logger.log('Your app key: ' + key);
+}
+
+/** Run this to replace the key (e.g. if it leaks). Re-enter the new key in the app. */
+function resetKey() {
+  PropertiesService.getScriptProperties().deleteProperty('API_KEY');
+  setup();
 }
 
 function getSheet_() {
