@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_blank">
+<meta charset="utf-8">
+<style>
+  :root {
+    --bg: #f6f5f2; --card: #fff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e3e1dc;
+    --accent: #2f5d8a; --keep: #2e7d4f; --sell: #b7791f; --donate: #6b46c1; --bin: #b83232; --undecided: #8a8a8f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161618; --card: #222225; --ink: #f2f2f4; --muted: #a0a0a8; --line: #36363b; --accent: #7fb0e0; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+  header { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .tabs { display: flex; max-width: 720px; margin: 0 auto; }
+  .tabs button { flex: 1; padding: 14px 4px; border: 0; background: none; color: var(--muted); font: inherit; font-weight: 600; border-bottom: 3px solid transparent; }
+  .tabs button.on { color: var(--ink); border-bottom-color: var(--accent); }
+  main { max-width: 720px; margin: 0 auto; padding: 14px 14px 110px; }
+  .view { display: none; } .view.on { display: block; }
+  label.lbl { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin: 14px 0 6px; text-transform: uppercase; letter-spacing: .04em; }
+  input, select, textarea { width: 100%; font: inherit; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  #name { font-size: 20px; padding: 14px; }
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+  .chips.wrap { flex-wrap: wrap; overflow: visible; }
+  .chip { flex: none; padding: 9px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-size: 15px; }
+  .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .decisions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .dec { padding: 14px 4px; border-radius: 12px; border: 2px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-weight: 700; }
+  .dec[data-v=Keep].on { background: var(--keep); border-color: var(--keep); color: #fff; }
+  .dec[data-v=Sell].on { background: var(--sell); border-color: var(--sell); color: #fff; }
+  .dec[data-v=Donate].on { background: var(--donate); border-color: var(--donate); color: #fff; }
+  .dec[data-v=Bin].on { background: var(--bin); border-color: var(--bin); color: #fff; }
+  .row { display: flex; gap: 10px; } .row > * { flex: 1; } .row > .qty { flex: 0 0 90px; }
+  .money { position: relative; } .money span { position: absolute; left: 12px; top: 12px; color: var(--muted); } .money input { padding-left: 26px; }
+  .links { font-size: 14px; margin-top: 6px; color: var(--muted); }
+  .links a { color: var(--accent); margin-right: 12px; }
+  details { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 4px; }
+  summary { padding: 10px 0; color: var(--accent); font-weight: 600; cursor: pointer; }
+  .photo-row { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+  .photo-btn { padding: 11px 16px; border-radius: 10px; border: 1px dashed var(--muted); background: none; color: var(--ink); font: inherit; }
+  #preview { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; display: none; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--bg); border-top: 1px solid var(--line); padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); z-index: 5; }
+  .bar .inner { max-width: 720px; margin: 0 auto; display: flex; gap: 8px; }
+  .btn { padding: 15px; border-radius: 12px; border: 0; font: inherit; font-weight: 700; background: var(--line); color: var(--ink); }
+  .btn.primary { flex: 1; background: var(--accent); color: #fff; }
+  .btn.danger { background: none; color: var(--bin); border: 1px solid var(--bin); }
+  .editing-banner { display: none; background: var(--accent); color: #fff; padding: 8px 12px; border-radius: 10px; margin-bottom: 8px; font-weight: 600; }
+  .filters { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .filters select { padding: 10px 8px; font-size: 14px; }
+  .group { margin-top: 18px; }
+  .group h3 { margin: 0 0 6px; font-size: 15px; display: flex; justify-content: space-between; color: var(--muted); }
+  .item { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 6px; cursor: pointer; }
+  .item img { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; flex: none; }
+  .item .main { flex: 1; min-width: 0; }
+  .item .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .sub { font-size: 13px; color: var(--muted); }
+  .item .val { font-weight: 600; white-space: nowrap; }
+  .badge { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; color: #fff; background: var(--undecided); }
+  .badge.Keep { background: var(--keep); } .badge.Sell { background: var(--sell); } .badge.Donate { background: var(--donate); } .badge.Bin { background: var(--bin); }
+  .pending { opacity: .6; }
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .card .big { font-size: 26px; font-weight: 700; }
+  .card .cap { font-size: 13px; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-top: 8px; }
+  td, th { padding: 9px 12px; border-bottom: 1px solid var(--line); text-align: left; font-size: 15px; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  h2 { font-size: 16px; margin: 22px 0 4px; }
+  #toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 18px; border-radius: 999px; font-weight: 600; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 10; }
+  #toast.show { opacity: 1; }
+  #sync { display: none; margin: 0 auto; max-width: 720px; padding: 6px 14px; font-size: 13px; color: var(--sell); }
+  .empty { text-align: center; color: var(--muted); padding: 40px 0; }
+</style>
+</head>
+<body>
+<header>
+  <div class="tabs">
+    <button data-tab="add" class="on">Add</button>
+    <button data-tab="list">List <span id="count"></span></button>
+    <button data-tab="totals">Totals</button>
+  </div>
+  <div id="sync"></div>
+</header>
+
+<main>
+  <!-- ADD / EDIT -->
+  <section id="view-add" class="view on">
+    <div class="editing-banner" id="editBanner">Editing item</div>
+
+    <label class="lbl">Room</label>
+    <div class="chips" id="roomChips"></div>
+
+    <label class="lbl" for="name">Item</label>
+    <input id="name" autocomplete="off" placeholder="e.g. Standing desk" enterkeyhint="done">
+
+    <label class="lbl">Decision</label>
+    <div class="decisions" id="decisions">
+      <button class="dec" data-v="Keep">Keep</button>
+      <button class="dec" data-v="Sell">Sell</button>
+      <button class="dec" data-v="Donate">Donate</button>
+      <button class="dec" data-v="Bin">Bin</button>
+    </div>
+
+    <div class="row">
+      <div>
+        <label class="lbl" for="value">Worth (each)</label>
+        <div class="money"><span>$</span><input id="value" type="number" inputmode="decimal" min="0" step="1" placeholder="0"></div>
+      </div>
+      <div class="qty">
+        <label class="lbl" for="qty">Qty</label>
+        <input id="qty" type="number" inputmode="numeric" min="1" value="1">
+      </div>
+    </div>
+    <div class="links" id="priceLinks">Price check: <a id="lnkEbay" href="#">eBay sold</a><a id="lnkFb" href="#">Marketplace</a></div>
+
+    <div class="photo-row">
+      <button class="photo-btn" id="photoBtn" type="button">Add photo</button>
+      <img id="preview" alt="">
+      <button class="chip" id="photoClear" type="button" style="display:none">Remove</button>
+      <input id="photo" type="file" accept="image/*" capture="environment" hidden>
+    </div>
+
+    <details id="more">
+      <summary>More details</summary>
+      <label class="lbl">Owner</label>
+      <div class="chips wrap" id="ownerChips"></div>
+      <label class="lbl" for="category">Category</label>
+      <select id="category"></select>
+      <label class="lbl" for="status">Status</label>
+      <select id="status"></select>
+      <label class="lbl" for="notes">Notes</label>
+      <textarea id="notes" rows="3" placeholder="Condition, model, where to sell…"></textarea>
+    </details>
+  </section>
+
+  <!-- LIST -->
+  <section id="view-list" class="view">
+    <input id="search" type="search" placeholder="Search items">
+    <div class="filters">
+      <select id="fRoom"></select>
+      <select id="fDecision"></select>
+      <select id="fOwner"></select>
+    </div>
+    <div id="list"></div>
+  </section>
+
+  <!-- TOTALS -->
+  <section id="view-totals" class="view"><div id="totals"></div></section>
+</main>
+
+<div class="bar" id="addBar">
+  <div class="inner">
+    <button class="btn danger" id="delBtn" style="display:none">Delete</button>
+    <button class="btn" id="cancelBtn" style="display:none">Cancel</button>
+    <button class="btn primary" id="saveBtn">Save &amp; add next</button>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script>
+const DECISIONS = ['Keep', 'Sell', 'Donate', 'Bin', 'Undecided'];
+const OWNERS = ['Mine', 'Shared', 'Partner'];
+const CATEGORIES = ['', 'Furniture', 'Electronics', 'Appliances', 'Kitchen', 'Clothing', 'Books & media', 'Tools', 'Sport & outdoor', 'Hobby', 'Decor', 'Linen', 'Documents', 'Sentimental', 'Other'];
+const STATUSES = ['To do', 'Packed', 'Listed', 'Sold', 'Donated', 'Binned', 'Gone to partner'];
+const QKEY = 'mi_queue_v1', RKEY = 'mi_room_v1';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = n => '$' + Math.round(Number(n) || 0).toLocaleString('en-AU');
+
+let items = [], rooms = [];
+let queue = loadQueue();
+let form = { room: localStorage.getItem(RKEY) || '', decision: '', owner: 'Mine', editingId: null, photoData: null, removePhoto: false, photoUrl: '' };
+let syncing = false;
+
+/* ---------- init ---------- */
+function fillSelect(el, opts, allLabel) {
+  el.innerHTML = (allLabel ? `<option value="">${esc(allLabel)}</option>` : '') +
+    opts.map(o => `<option value="${esc(o)}">${esc(o || '—')}</option>`).join('');
+}
+fillSelect($('category'), CATEGORIES);
+fillSelect($('status'), STATUSES);
+fillSelect($('fDecision'), DECISIONS, 'All decisions');
+fillSelect($('fOwner'), OWNERS, 'All owners');
+
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+function showTab(t) {
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'view-' + t));
+  $('addBar').style.display = t === 'add' ? '' : 'none';
+  if (t === 'list') renderList();
+  if (t === 'totals') renderTotals();
+  window.scrollTo(0, 0);
+}
+
+google.script.run
+  .withSuccessHandler(d => {
+    items = d.items; rooms = d.rooms;
+    // Re-apply anything still waiting to sync so it shows up.
+    queue.forEach(q => applyLocal(q.item));
+    if (!form.room || rooms.indexOf(form.room) < 0) form.room = form.room || rooms[0];
+    if (rooms.indexOf(form.room) < 0) rooms.push(form.room);
+    renderRooms(); renderOwners(); refreshCounts(); processQueue();
+  })
+  .withFailureHandler(e => toast('Could not load: ' + e.message, 5000))
+  .getData();
+
+/* ---------- add form ---------- */
+function renderRooms() {
+  $('roomChips').innerHTML = rooms.map(r => `<button class="chip ${r === form.room ? 'on' : ''}" data-r="${esc(r)}">${esc(r)}</button>`).join('') +
+    '<button class="chip" data-new="1">+ Room</button>';
+  fillSelect($('fRoom'), rooms, 'All rooms');
+  const on = $('roomChips').querySelector('.chip.on');
+  if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
+}
+$('roomChips').onclick = e => {
+  const b = e.target.closest('.chip'); if (!b) return;
+  if (b.dataset.new) {
+    const n = (prompt('New room name') || '').trim();
+    if (!n) return;
+    if (rooms.indexOf(n) < 0) rooms.push(n);
+    form.room = n;
+  } else form.room = b.dataset.r;
+  localStorage.setItem(RKEY, form.room);
+  renderRooms(); $('name').focus();
+};
+
+function renderOwners() {
+  $('ownerChips').innerHTML = OWNERS.map(o => `<button class="chip ${o === form.owner ? 'on' : ''}" data-o="${o}">${o}</button>`).join('');
+}
+$('ownerChips').onclick = e => { const b = e.target.closest('.chip'); if (b) { form.owner = b.dataset.o; renderOwners(); } };
+
+$('decisions').onclick = e => {
+  const b = e.target.closest('.dec'); if (!b) return;
+  form.decision = form.decision === b.dataset.v ? '' : b.dataset.v;
+  renderDecision();
+};
+function renderDecision() {
+  document.querySelectorAll('.dec').forEach(d => d.classList.toggle('on', d.dataset.v === form.decision));
+}
+
+function updateLinks() {
+  const q = encodeURIComponent($('name').value.trim());
+  $('priceLinks').style.visibility = q ? 'visible' : 'hidden';
+  $('lnkEbay').href = 'https://www.ebay.com.au/sch/i.html?_nkw=' + q + '&LH_Sold=1&LH_Complete=1';
+  $('lnkFb').href = 'https://www.facebook.com/marketplace/search/?query=' + q;
+}
+$('name').oninput = updateLinks; updateLinks();
+$('name').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); save(); } };
+
+/* photo: shrink on the phone before upload */
+$('photoBtn').onclick = () => $('photo').click();
+$('photo').onchange = async () => {
+  const f = $('photo').files[0]; if (!f) return;
+  try {
+    form.photoData = await shrink(f, 1280, 0.75);
+    form.removePhoto = false;
+    showPreview(form.photoData);
+  } catch (err) { toast('Could not read photo'); }
+  $('photo').value = '';
+};
+$('photoClear').onclick = () => { form.photoData = null; form.removePhoto = !!form.photoUrl; form.photoUrl = ''; showPreview(''); };
+function showPreview(src) {
+  $('preview').src = src || ''; $('preview').style.display = src ? 'block' : 'none';
+  $('photoClear').style.display = src ? '' : 'none';
+  $('photoBtn').textContent = src ? 'Retake' : 'Add photo';
+}
+function shrink(file, max, q) {
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const s = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      res(c.toDataURL('image/jpeg', q));
+    };
+    img.onerror = rej; img.src = url;
+  });
+}
+function thumb(url, w) {
+  const m = /\/d\/([\w-]+)/.exec(url || '') || /[?&]id=([\w-]+)/.exec(url || '');
+  return m ? `https://drive.google.com/thumbnail?id=${m[1]}&sz=w${w || 200}` : '';
+}
+
+$('saveBtn').onclick = save;
+$('cancelBtn').onclick = () => { resetForm(); showTab('list'); };
+$('delBtn').onclick = () => {
+  const id = form.editingId;
+  const it = items.find(i => i.id === id);
+  if (!it || !confirm('Delete "' + it.name + '"?')) return;
+  items = items.filter(i => i.id !== id);
+  queue = queue.filter(q => q.item.id !== id);
+  saveQueue();
+  google.script.run.withFailureHandler(e => toast('Delete failed: ' + e.message, 4000)).deleteItem(id);
+  resetForm(); refreshCounts(); showTab('list'); toast('Deleted');
+};
+
+function save() {
+  const name = $('name').value.trim();
+  if (!name) { $('name').focus(); toast('Give it a name'); return; }
+  const editing = form.editingId;
+  const prev = editing ? items.find(i => i.id === editing) : null;
+  const item = {
+    id: editing || ('c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)),
+    name, room: form.room,
+    decision: form.decision || 'Undecided',
+    value: Number($('value').value) || 0,
+    qty: Math.max(1, parseInt($('qty').value, 10) || 1),
+    owner: form.owner, category: $('category').value, status: $('status').value,
+    notes: $('notes').value.trim(),
+    photoData: form.photoData, removePhoto: form.removePhoto,
+    photo: form.photoData ? '' : (form.removePhoto ? '' : (prev ? prev.photo : '')),
+    created: prev ? prev.created : new Date().toISOString()
+  };
+  applyLocal(item);
+  // Replace any queued save for the same item; keep its photo if this one has none.
+  const old = queue.find(q => q.item.id === item.id);
+  if (old && !item.photoData && !item.removePhoto) item.photoData = old.item.photoData;
+  queue = queue.filter(q => q.item.id !== item.id);
+  queue.push({ item });
+  saveQueue();
+  toast(editing ? 'Updated' : 'Saved: ' + name);
+  resetForm();
+  if (editing) showTab('list'); else $('name').focus();
+  refreshCounts(); processQueue();
+}
+
+function resetForm() {
+  form.editingId = null; form.decision = ''; form.photoData = null; form.removePhoto = false; form.photoUrl = '';
+  $('name').value = ''; $('value').value = ''; $('qty').value = 1; $('notes').value = '';
+  $('category').value = ''; $('status').value = 'To do';
+  renderDecision(); showPreview(''); updateLinks();
+  $('editBanner').style.display = 'none'; $('delBtn').style.display = 'none'; $('cancelBtn').style.display = 'none';
+  $('saveBtn').textContent = 'Save & add next';
+}
+
+function editItem(id) {
+  const it = items.find(i => i.id === id); if (!it) return;
+  form.editingId = id; form.room = it.room; form.decision = it.decision === 'Undecided' ? '' : it.decision;
+  form.owner = it.owner || 'Mine'; form.photoData = null; form.removePhoto = false; form.photoUrl = it.photo || '';
+  if (rooms.indexOf(it.room) < 0) rooms.push(it.room);
+  $('name').value = it.name; $('value').value = it.value || ''; $('qty').value = it.qty || 1;
+  $('notes').value = it.notes || ''; $('category').value = it.category || ''; $('status').value = it.status || 'To do';
+  renderRooms(); renderOwners(); renderDecision(); updateLinks();
+  showPreview(it.photoLocal || thumb(it.photo, 200));
+  $('more').open = true;
+  $('editBanner').style.display = 'block'; $('editBanner').textContent = 'Editing: ' + it.name;
+  $('delBtn').style.display = ''; $('cancelBtn').style.display = '';
+  $('saveBtn').textContent = 'Save changes';
+  showTab('add');
+}
+
+/* ---------- local state + sync queue ---------- */
+function applyLocal(item) {
+  const local = Object.assign({}, item, { total: item.qty * item.value, pending: true, photoLocal: item.photoData || null });
+  delete local.photoData;
+  const i = items.findIndex(x => x.id === item.id);
+  if (i >= 0) items[i] = Object.assign({}, items[i], local); else items.push(local);
+}
+function loadQueue() { try { return JSON.parse(localStorage.getItem(QKEY)) || []; } catch (e) { return []; } }
+function saveQueue() {
+  try { localStorage.setItem(QKEY, JSON.stringify(queue)); }
+  catch (e) { // storage full (photos): keep photos in memory only
+    try { localStorage.setItem(QKEY, JSON.stringify(queue.map(q => ({ item: Object.assign({}, q.item, { photoData: null }) })))); } catch (e2) {}
+  }
+  showSync();
+}
+function showSync(err) {
+  const n = queue.length;
+  $('sync').style.display = n ? 'block' : 'none';
+  $('sync').textContent = n ? (err ? `${n} not saved to the sheet yet (${err}). Retrying…` : `Saving ${n} to the sheet…`) : '';
+}
+function processQueue() {
+  if (syncing || !queue.length) { showSync(); return; }
+  syncing = true;
+  const entry = queue[0];
+  const payload = Object.assign({}, entry.item, { clientId: entry.item.id });
+  google.script.run
+    .withSuccessHandler(saved => {
+      syncing = false;
+      queue = queue.filter(q => q !== entry);
+      saveQueue();
+      const still = queue.some(q => q.item.id === saved.id);
+      const i = items.findIndex(x => x.id === saved.id);
+      if (i >= 0 && !still) items[i] = saved;
+      refreshCounts();
+      processQueue();
+    })
+    .withFailureHandler(e => {
+      syncing = false;
+      showSync(e.message);
+      setTimeout(processQueue, 15000);
+    })
+    .saveItem(payload);
+}
+window.addEventListener('online', processQueue);
+
+/* ---------- list ---------- */
+['search', 'fRoom', 'fDecision', 'fOwner'].forEach(id => $(id).addEventListener('input', renderList));
+function refreshCounts() {
+  $('count').textContent = items.length ? '(' + items.length + ')' : '';
+  if ($('view-list').classList.contains('on')) renderList();
+  if ($('view-totals').classList.contains('on')) renderTotals();
+}
+function renderList() {
+  const q = $('search').value.trim().toLowerCase();
+  const fr = $('fRoom').value, fd = $('fDecision').value, fo = $('fOwner').value;
+  const list = items.filter(i =>
+    (!q || (i.name + ' ' + (i.notes || '') + ' ' + (i.category || '')).toLowerCase().includes(q)) &&
+    (!fr || i.room === fr) && (!fd || i.decision === fd) && (!fo || i.owner === fo));
+  if (!list.length) { $('list').innerHTML = `<div class="empty">${items.length ? 'Nothing matches.' : 'No items yet. Add your first one.'}</div>`; return; }
+  const groups = {};
+  list.forEach(i => (groups[i.room || 'No room'] = groups[i.room || 'No room'] || []).push(i));
+  const order = rooms.concat(Object.keys(groups).filter(r => rooms.indexOf(r) < 0));
+  $('list').innerHTML = order.filter(r => groups[r]).map(r => {
+    const g = groups[r].sort((a, b) => a.name.localeCompare(b.name));
+    const tot = g.reduce((s, i) => s + (i.total || 0), 0);
+    return `<div class="group"><h3><span>${esc(r)} · ${g.length}</span><span>${money(tot)}</span></h3>` +
+      g.map(i => {
+        const src = i.photoLocal || thumb(i.photo, 120);
+        return `<div class="item ${i.pending ? 'pending' : ''}" data-id="${esc(i.id)}">
+          ${src ? `<img src="${esc(src)}" alt="" onerror="this.remove()">` : ''}
+          <div class="main"><div class="nm">${esc(i.name)}${i.qty > 1 ? ' ×' + i.qty : ''}</div>
+          <div class="sub"><span class="badge ${esc(i.decision)}">${esc(i.decision)}</span> ${esc(i.status || '')}${i.owner && i.owner !== 'Mine' ? ' · ' + esc(i.owner) : ''}</div></div>
+          <div class="val">${i.total ? money(i.total) : ''}</div></div>`;
+      }).join('') + '</div>';
+  }).join('');
+}
+$('list').onclick = e => { const el = e.target.closest('.item'); if (el) editItem(el.dataset.id); };
+
+/* ---------- totals ---------- */
+function sumBy(key, keys) {
+  const m = {}; (keys || []).forEach(k => m[k] = { n: 0, v: 0 });
+  items.forEach(i => { const k = i[key] || '—'; m[k] = m[k] || { n: 0, v: 0 }; m[k].n += i.qty || 1; m[k].v += i.total || 0; });
+  return m;
+}
+function table(title, m, order) {
+  const keys = (order || []).filter(k => m[k] && m[k].n).concat(Object.keys(m).filter(k => (order || []).indexOf(k) < 0 && m[k].n));
+  if (!keys.length) return '';
+  return `<h2>${title}</h2><table><tr><th></th><th class="n">Items</th><th class="n">Worth</th></tr>` +
+    keys.map(k => `<tr><td>${esc(k)}</td><td class="n">${m[k].n}</td><td class="n">${money(m[k].v)}</td></tr>`).join('') + '</table>';
+}
+function renderTotals() {
+  if (!items.length) { $('totals').innerHTML = '<div class="empty">Totals appear once you add items.</div>'; return; }
+  const all = items.reduce((s, i) => s + (i.total || 0), 0);
+  const count = items.reduce((s, i) => s + (i.qty || 1), 0);
+  const toSell = items.filter(i => i.decision === 'Sell');
+  const sold = toSell.filter(i => i.status === 'Sold');
+  const undecided = items.filter(i => i.decision === 'Undecided').length;
+  const sv = toSell.reduce((s, i) => s + i.total, 0), soldv = sold.reduce((s, i) => s + i.total, 0);
+  $('totals').innerHTML = `<div class="cards">
+      <div class="card"><div class="big">${count}</div><div class="cap">items recorded</div></div>
+      <div class="card"><div class="big">${money(all)}</div><div class="cap">total estimated worth</div></div>
+      <div class="card"><div class="big">${money(sv)}</div><div class="cap">to sell · ${money(soldv)} sold so far</div></div>
+      <div class="card"><div class="big">${undecided}</div><div class="cap">still undecided</div></div>
+    </div>` +
+    table('By decision', sumBy('decision'), DECISIONS) +
+    table('By room', sumBy('room'), rooms) +
+    table('By owner', sumBy('owner'), OWNERS) +
+    table('By status', sumBy('status'), STATUSES);
+}
+
+/* ---------- toast ---------- */
+let tt;
+function toast(msg, ms) {
+  $('toast').textContent = msg; $('toast').classList.add('show');
+  clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('show'), ms || 1600);
+}
+resetForm(); showSync();
+setTimeout(() => $('name').focus(), 300);
+</script>
+</body>
+</html>
