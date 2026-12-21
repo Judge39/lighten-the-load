@@ -162,7 +162,7 @@ function saveItem(item) {
       qty,
       value,
       '=E' + rowNum + '*F' + rowNum,
-      item.decision || 'Undecided',
+      (['Keep', 'Sell', 'Donate', 'Bin'].indexOf(item.decision) >= 0 ? item.decision : 'Undecided'),
       item.owner || 'Mine',
       item.status || 'To do',
       item.notes || '',

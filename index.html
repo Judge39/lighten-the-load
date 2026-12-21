@@ -16,7 +16,7 @@
 <style>
   :root {
     --bg: #f6f5f2; --card: #fff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e3e1dc;
-    --accent: #2f5d8a; --keep: #2e7d4f; --sell: #b7791f; --donate: #6b46c1; --bin: #b83232; --maybe: #3d7f8c; --undecided: #8a8a8f;
+    --accent: #2f5d8a; --keep: #2e7d4f; --sell: #b7791f; --donate: #6b46c1; --bin: #b83232; --undecided: #8a8a8f;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #161618; --card: #222225; --ink: #f2f2f4; --muted: #a0a0a8; --line: #36363b; --accent: #7fb0e0; }
@@ -37,12 +37,13 @@
   .chips.wrap { flex-wrap: wrap; overflow: visible; }
   .chip { flex: none; padding: 9px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-size: 15px; }
   .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .decisions { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .decisions { display: grid; grid-template-columns: repeat(4, 1fr) 1.4fr; gap: 6px; }
   .dec { padding: 14px 2px; font-size: 15px; border-radius: 12px; border: 2px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-weight: 700; }
   .dec[data-v=Keep].on { background: var(--keep); border-color: var(--keep); color: #fff; }
   .dec[data-v=Sell].on { background: var(--sell); border-color: var(--sell); color: #fff; }
   .dec[data-v=Donate].on { background: var(--donate); border-color: var(--donate); color: #fff; }
-  .dec[data-v=Maybe].on { background: var(--maybe); border-color: var(--maybe); color: #fff; }
+  .dec[data-v=Undecided].on { background: var(--undecided); border-color: var(--undecided); color: #fff; }
+  .dec[data-v=Undecided] { font-size: 14px; }
   .dec[data-v=Bin].on { background: var(--bin); border-color: var(--bin); color: #fff; }
   .row { display: flex; gap: 10px; } .row > * { flex: 1; } .row > .qty { flex: 0 0 90px; }
   .money { position: relative; } .money span { position: absolute; left: 12px; top: 12px; color: var(--muted); } .money input { padding-left: 26px; }
@@ -70,7 +71,7 @@
   .item .sub { font-size: 13px; color: var(--muted); }
   .item .val { font-weight: 600; white-space: nowrap; }
   .badge { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; color: #fff; background: var(--undecided); }
-  .badge.Keep { background: var(--keep); } .badge.Sell { background: var(--sell); } .badge.Donate { background: var(--donate); } .badge.Bin { background: var(--bin); } .badge.Maybe { background: var(--maybe); }
+  .badge.Keep { background: var(--keep); } .badge.Sell { background: var(--sell); } .badge.Donate { background: var(--donate); } .badge.Bin { background: var(--bin); }
   .pending { opacity: .6; }
   .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
@@ -123,7 +124,7 @@
       <button class="dec" data-v="Sell">Sell</button>
       <button class="dec" data-v="Donate">Donate</button>
       <button class="dec" data-v="Bin">Bin</button>
-      <button class="dec" data-v="Maybe">Maybe</button>
+      <button class="dec" data-v="Undecided">Undecided</button>
     </div>
 
     <div class="row">
@@ -224,7 +225,7 @@
 <div id="toast"></div>
 
 <script>
-const DECISIONS = ['Keep', 'Sell', 'Donate', 'Bin', 'Maybe', 'Undecided'];
+const DECISIONS = ['Keep', 'Sell', 'Donate', 'Bin', 'Undecided'];
 const OWNERS = ['Mine', 'Shared', 'Partner'];
 const CATEGORIES = ['', 'Furniture', 'Electronics', 'Appliances', 'Kitchen', 'Clothing', 'Books & media', 'Tools', 'Sport & outdoor', 'Hobby', 'Decor', 'Linen', 'Documents', 'Sentimental', 'Other'];
 const STATUSES = ['To do', 'Packed', 'Listed', 'Sold', 'Donated', 'Binned', 'Gone to partner'];
@@ -239,7 +240,7 @@ const money = n => '$' + Math.round(Number(n) || 0).toLocaleString('en-AU');
 let items = [], rooms = [], buys = [];
 let bForm = { editingId: null, priority: 'Need now' };
 let queue = loadQueue();
-let form = { room: localStorage.getItem(RKEY) || '', decision: '', owner: 'Mine', editingId: null, photoData: null, removePhoto: false, photoUrl: '' };
+let form = { room: localStorage.getItem(RKEY) || '', decision: 'Undecided', owner: 'Mine', editingId: null, photoData: null, removePhoto: false, photoUrl: '' };
 let syncing = false;
 
 /* ---------- backend ---------- */
@@ -286,7 +287,7 @@ function showTab(t) {
 
 function load() {
   return api('getData').then(d => {
-    items = d.items; rooms = d.rooms; buys = d.buys || [];
+    items = d.items.map(i => (DECISIONS.indexOf(i.decision) < 0 ? Object.assign(i, { decision: 'Undecided' }) : i)); rooms = d.rooms; buys = d.buys || [];
     // Re-apply anything still waiting to sync so it shows up.
     queue.forEach(applyQueued);
     if (!form.room || rooms.indexOf(form.room) < 0) form.room = form.room || rooms[0];
@@ -342,7 +343,7 @@ $('ownerChips').onclick = e => { const b = e.target.closest('.chip'); if (b) { f
 
 $('decisions').onclick = e => {
   const b = e.target.closest('.dec'); if (!b) return;
-  form.decision = form.decision === b.dataset.v ? '' : b.dataset.v;
+  form.decision = b.dataset.v;
   renderDecision();
 };
 function renderDecision() {
@@ -438,7 +439,7 @@ function save() {
 }
 
 function resetForm() {
-  form.editingId = null; form.decision = ''; form.photoData = null; form.removePhoto = false; form.photoUrl = '';
+  form.editingId = null; form.decision = 'Undecided'; form.photoData = null; form.removePhoto = false; form.photoUrl = '';
   $('name').value = ''; $('value').value = ''; $('qty').value = 1; $('notes').value = '';
   $('category').value = ''; $('status').value = 'To do';
   renderDecision(); showPreview(''); updateLinks();
@@ -448,7 +449,7 @@ function resetForm() {
 
 function editItem(id) {
   const it = items.find(i => i.id === id); if (!it) return;
-  form.editingId = id; form.room = it.room; form.decision = it.decision === 'Undecided' ? '' : it.decision;
+  form.editingId = id; form.room = it.room; form.decision = DECISIONS.indexOf(it.decision) >= 0 ? it.decision : 'Undecided';
   form.owner = it.owner || 'Mine'; form.photoData = null; form.removePhoto = false; form.photoUrl = it.photo || '';
   if (rooms.indexOf(it.room) < 0) rooms.push(it.room);
   $('name').value = it.name; $('value').value = it.value || ''; $('qty').value = it.qty || 1;
@@ -565,13 +566,13 @@ function renderTotals() {
   const count = items.reduce((s, i) => s + (i.qty || 1), 0);
   const toSell = items.filter(i => i.decision === 'Sell');
   const sold = toSell.filter(i => i.status === 'Sold');
-  const undecided = items.filter(i => i.decision === 'Undecided' || i.decision === 'Maybe').length;
+  const undecided = items.filter(i => i.decision === 'Undecided').length;
   const sv = toSell.reduce((s, i) => s + i.total, 0), soldv = sold.reduce((s, i) => s + i.total, 0);
   $('totals').innerHTML = `<div class="cards">
       <div class="card"><div class="big">${count}</div><div class="cap">items recorded</div></div>
       <div class="card"><div class="big">${money(all)}</div><div class="cap">total estimated worth</div></div>
       <div class="card"><div class="big">${money(sv)}</div><div class="cap">to sell · ${money(soldv)} sold so far</div></div>
-      <div class="card"><div class="big">${undecided}</div><div class="cap">still to decide (Maybe + no decision)</div></div>
+      <div class="card"><div class="big">${undecided}</div><div class="cap">still undecided</div></div>
       ${buys.length ? `<div class="card"><div class="big">${money(buys.filter(b => !b.bought).reduce((s, b) => s + (b.cost || 0), 0))}</div><div class="cap">still to buy for the new place</div></div>` : ''}
     </div>` +
     table('By decision', sumBy('decision'), DECISIONS) +
