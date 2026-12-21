@@ -28,11 +28,11 @@ After changing `Code.gs`: **Deploy > Manage deployments > edit (pencil) > Versio
 
 ## Using it
 
-- **Add tab:** tap a room once (it stays selected), type the item name, tap Keep/Sell/Donate/Bin, enter a value, hit **Save & add next** (or Enter). The form clears and keeps the room, so you can rattle through a room fast.
+- **Add tab:** tap a room once (it stays selected), type the item name, tap Keep/Sell/Donate/Bin (or Maybe if you are not sure yet), enter a value, hit **Save & add next** (or Enter). The form clears and keeps the room, so you can rattle through a room fast.
 - **Price check** links open eBay sold listings and Facebook Marketplace for the item name, to help estimate value.
 - **Photo** uses the phone camera; images are shrunk before upload and saved to your Drive (not public). Thumbnails show when your browser is signed in to that Google account.
 - **More details:** owner (Mine / Shared / Partner), category, status (To do, Packed, Listed, Sold, Donated, Binned, Gone to partner) and notes.
-- **List tab:** search and filter by room, decision or owner; tap an item to edit or delete it.
+- **List tab:** search and filter by room, decision or owner; tap an item to edit or delete it. Filter on Maybe to work through the ones you put off.
 - **To buy tab:** a shopping list for the new place. Add what you need with an estimated cost, the room it's for and a priority (Need now / Soon / Later). Tick it off when bought and enter what you paid; tap an item to add a link or notes, or delete it.
 - **Totals tab:** totals by decision, room, owner and status, including how much is earmarked to sell versus sold.
 
