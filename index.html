@@ -274,7 +274,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = n => '$' + Math.round(Number(n) || 0).toLocaleString('en-AU');
 
-let items = [], rooms = [], buys = [], aiOn = false;
+let items = [], rooms = [], buys = [], aiOn = false, aiState = 'unknown';
 let listMode = 'All', selecting = false, selected = new Set();
 let bForm = { editingId: null, priority: 'Need now' };
 let queue = loadQueue();
@@ -326,7 +326,7 @@ function showTab(t) {
 
 function load() {
   return api('getData').then(d => {
-    aiOn = !!d.ai; $('photoBtn').textContent = aiOn ? 'Photo + auto-fill' : 'Add photo';
+    aiOn = !!d.ai; aiState = d.ai === true ? 'on' : d.ai === false ? 'nokey' : 'oldbackend'; $('photoBtn').textContent = aiOn ? 'Photo + auto-fill' : 'Add photo';
     items = d.items.map(i => (DECISIONS.indexOf(i.decision) < 0 ? Object.assign(i, { decision: 'Undecided' }) : i)); rooms = d.rooms; buys = d.buys || [];
     // Re-apply anything still waiting to sync so it shows up.
     queue.forEach(applyQueued);
@@ -408,6 +408,11 @@ $('photo').onchange = async () => {
     form.removePhoto = false;
     showPreview(form.photoData);
     if (aiOn) autoFill(await shrink(f, 768, 0.8)); // smaller copy keeps AI cost down
+    else $('aiStatus').textContent = aiState === 'oldbackend'
+      ? 'Photo attached. Auto-fill is off: the deployed Apps Script is an older version. Paste the new Code.gs and deploy a new version.'
+      : aiState === 'nokey'
+        ? 'Photo attached. Auto-fill is off: Apps Script has no ANTHROPIC_API_KEY script property.'
+        : 'Photo attached. Auto-fill is off: not connected to the sheet yet.';
   } catch (err) { toast('Could not read photo'); }
   $('photo').value = '';
 };
